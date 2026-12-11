@@ -29,7 +29,7 @@ struct DeviceList: View {
             case .vendor: 160
             case .mac: 130
             case .services: nil
-            case .latency: 62
+            case .latency: 66
             }
         }
 
@@ -55,14 +55,18 @@ struct DeviceList: View {
 
     var body: some View {
         GeometryReader { geo in
-            list(columns: Column.visible(for: geo.size.width))
+            let cols = Column.visible(for: geo.size.width)
+            let fixedWidth = cols.compactMap(\.width).reduce(0, +) + CGFloat(cols.count) * 12 + 24
+            let flexCount = max(1, cols.filter { $0.width == nil }.count)
+            let servicesColWidth = max(90, (geo.size.width - fixedWidth) / CGFloat(flexCount))
+            list(columns: cols, servicesWidth: servicesColWidth)
         }
     }
 
     @State private var anchorID: Host.ID?
     @FocusState private var listFocused: Bool
 
-    private func list(columns: [Column]) -> some View {
+    private func list(columns: [Column], servicesWidth: CGFloat) -> some View {
         let rows = model.visibleHosts
         return VStack(spacing: 0) {
             header(columns: columns)
@@ -76,6 +80,7 @@ struct DeviceList: View {
                                 DeviceRow(
                                     host: host,
                                     columns: columns,
+                                    servicesWidth: servicesWidth,
                                     title: model.scan.title(for: host),
                                     hasLabel: model.scan.label(for: host) != nil,
                                     change: model.scan.change(for: host),
@@ -110,6 +115,12 @@ struct DeviceList: View {
                     }
                     .onKeyPress(.downArrow, phases: .down) { press in
                         move(by: 1, in: rows, extend: press.modifiers.contains(.shift), proxy: proxy)
+                    }
+                    .onKeyPress(.return) {
+                        guard model.inspectedHost != nil else { return .ignored }
+                        model.revealInspector()
+                        model.labelFocusRequest += 1
+                        return .handled
                     }
                     .onKeyPress(.escape) { model.scan.selection = []; return .handled }
                 }
@@ -166,6 +177,7 @@ struct DeviceList: View {
                         Text(column.title)
                             .font(.system(size: 10.5, weight: isSorted ? .semibold : .medium))
                             .foregroundStyle(isSorted ? Theme.text.swiftUI : Theme.textDim.swiftUI)
+                            .lineLimit(1)
                         if isSorted {
                             Image(systemName: model.sortAscending ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 7, weight: .bold))
@@ -216,6 +228,7 @@ struct DeviceList: View {
 struct DeviceRow: View {
     let host: Host
     let columns: [DeviceList.Column]
+    let servicesWidth: CGFloat
     let title: String?
     let hasLabel: Bool
     let change: HostChange?
@@ -300,8 +313,7 @@ struct DeviceRow: View {
             }
         case .services:
             cell(width: nil) {
-                let services = host.services.prefix(3), ports = host.openPorts.prefix(3)
-                let hidden = (host.services.count - services.count) + (host.openPorts.count - ports.count)
+                let (services, ports, hidden) = visibleServicesAndPorts
                 HStack(spacing: 4) {
                     ForEach(services, id: \.self) { service in
                         let action = HostActions.action(forService: service, port: nil)
@@ -310,7 +322,7 @@ struct DeviceRow: View {
                     }
                     ForEach(ports, id: \.self) { port in
                         let action = HostActions.action(forPort: port)
-                        ActionChip(text: PortScanner.serviceName(for: port) ?? "\(port)", tint: Theme.tcp.swiftUI, help: action.map { L("Port \(port) : ouvrir \($0.connection.label)", "Port \(port): open \($0.connection.label)") } ?? L("Port \(port)", "Port \(port)"), action: action == nil ? nil : { openPort?(port) }).fixedSize()
+                        ActionChip(text: PortScanner.serviceName(for: port) ?? "\(port)", tint: Theme.tcp.swiftUI, help: action.map { L("Port \(port)\u{00A0}: ouvrir \($0.connection.label)", "Port \(port): open \($0.connection.label)") } ?? L("Port \(port)", "Port \(port)"), action: action == nil ? nil : { openPort?(port) }).fixedSize()
                     }
                     if hidden > 0 {
                         Text("+\(hidden)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.textFaint.swiftUI).fixedSize()
@@ -328,6 +340,41 @@ struct DeviceRow: View {
                     .contentTransition(.numericText())
             }
         }
+    }
+
+    private var visibleServicesAndPorts: (services: [String], ports: [Int], hidden: Int) {
+        let totalItems = host.services.count + host.openPorts.count
+        let availablePx = max(72, servicesWidth - 14)
+        var usedPx: CGFloat = 0
+        var services: [String] = []
+        var ports: [Int] = []
+
+        func estimatedChipWidth(_ label: String) -> CGFloat {
+            CGFloat(label.count) * 6.5 + 14
+        }
+
+        for service in host.services.prefix(3) {
+            let label = MDNSDiscovery.displayService(service)
+            let w = estimatedChipWidth(label)
+            let gap: CGFloat = services.isEmpty ? 0 : 4
+            let remainingAfter = totalItems - (services.count + 1)
+            let reserveOverflow: CGFloat = remainingAfter > 0 ? 24 : 0
+            if !services.isEmpty && usedPx + gap + w + reserveOverflow > availablePx { break }
+            services.append(service)
+            usedPx += gap + w
+        }
+        for port in host.openPorts.prefix(max(0, 3 - services.count)) {
+            let label = PortScanner.serviceName(for: port) ?? "\(port)"
+            let w = estimatedChipWidth(label)
+            let gap: CGFloat = (services.isEmpty && ports.isEmpty) ? 0 : 4
+            let remainingAfter = totalItems - (services.count + ports.count + 1)
+            let reserveOverflow: CGFloat = remainingAfter > 0 ? 24 : 0
+            if (!services.isEmpty || !ports.isEmpty) && usedPx + gap + w + reserveOverflow > availablePx { break }
+            ports.append(port)
+            usedPx += gap + w
+        }
+        let hidden = (host.services.count - services.count) + (host.openPorts.count - ports.count)
+        return (services, ports, hidden)
     }
 
     private var statusCell: some View {

@@ -22,7 +22,7 @@ public enum ExportService {
                     openPorts: [Int], netbiosName: String?, workgroup: String?, serviceTitle: String?,
                     vendorStatus: VendorStatus? = nil, role: Host.Role? = nil, deviceType: String? = nil, status: Host.Status) {
             self.ip = ip; self.label = label; self.hostname = hostname; self.mac = mac; self.vendor = vendor
-            self.rttMs = rttMs; self.ttl = ttl; self.openPorts = openPorts; self.netbiosName = netbiosName
+            self.rttMs = rttMs.flatMap { ($0.isFinite && $0 >= 0) ? $0 : nil }; self.ttl = ttl; self.openPorts = openPorts; self.netbiosName = netbiosName
             self.workgroup = workgroup; self.serviceTitle = serviceTitle; self.vendorStatus = vendorStatus
             self.role = role; self.deviceType = deviceType; self.status = status
         }
@@ -53,7 +53,7 @@ public enum ExportService {
     public static func csv(rows: [Row]) -> String {
         var out = "IP,Label,Hostname,MAC,Vendor,RTT (ms),TTL,Open Ports,NetBIOS Name,Workgroup,Service Title,Status\n"
         for r in rows {
-            let rtt = r.rttMs.map { String(format: "%.1f", $0) } ?? ""
+            let rtt = r.rttMs.flatMap { ($0.isFinite && $0 >= 0) ? String(format: "%.1f", $0) : nil } ?? ""
             let ttl = r.ttl.map(String.init) ?? ""
             let ports = r.openPorts.map(String.init).joined(separator: ";")
             let cells = [
@@ -92,6 +92,7 @@ public enum ExportService {
     /// Human-readable plain-text report.
     public static func textReport(rows: [Row], rangeInput: String, scannedTotal: Int, aliveCount: Int, now: Date = Date()) -> String {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         var out = L("Rapport SimpleScanner\n", "SimpleScanner Report\n")
         out += L("Généré le : \(formatter.string(from: now))\n", "Generated: \(formatter.string(from: now))\n")
@@ -126,6 +127,7 @@ public enum ExportService {
 
     public static func defaultFileName(ext: String, now: Date = Date()) -> String {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
         return "SimpleScanner-\(formatter.string(from: now)).\(ext)"
     }

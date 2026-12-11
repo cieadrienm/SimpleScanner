@@ -112,7 +112,7 @@ enum HeadlessScan {
         if let path = options.inputFile {
             do {
                 let result = try TargetFileParser.parse(url: URL(fileURLWithPath: path))
-                if !result.invalidLines.isEmpty, !options.quiet { stderr.write(Data(L("SimpleScanner: \(result.invalidLines.count) ligne(s) ignorée(s)\n", "SimpleScanner: \(result.invalidLines.count) line(s) skipped\n").utf8)) }
+                if !result.invalidLines.isEmpty, !options.quiet { stderr.write(Data(L("SimpleScanner\u{00A0}: \(result.invalidLines.count) ligne(s) ignorée(s)\n", "SimpleScanner: \(result.invalidLines.count) line(s) skipped\n").utf8)) }
                 targets = result.targets
             } catch { fail(error.localizedDescription, code: 1) }
         } else {

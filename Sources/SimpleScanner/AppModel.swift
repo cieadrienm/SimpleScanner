@@ -96,7 +96,7 @@ final class AppModel {
     @ObservationIgnored private var bonjourSyncScheduled = false
 
     init(scan: ScanController? = nil, defaults: UserDefaults = .standard, startServices: Bool = true) {
-        let scan = scan ?? ScanController()
+        let scan = scan ?? ScanController(persistEnabled: startServices)
         self.scan = scan
         self.defaults = defaults
         self.updater = SimpleUpdater(defaults: defaults)

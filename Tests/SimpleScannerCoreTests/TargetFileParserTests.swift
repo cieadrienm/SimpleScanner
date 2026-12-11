@@ -98,4 +98,11 @@ final class TargetFileParserTests: XCTestCase {
         XCTAssertTrue(result.targets.isEmpty)
         XCTAssertEqual(result.invalidLines.count, 1)
     }
+
+    func testInvalidLineNumbersPreserveBlankLines() {
+        let text = "10.0.0.1\n\n\nnot-an-ip\n10.0.0.2"
+        let result = TargetFileParser.parse(text: text)
+        XCTAssertEqual(result.targets, ["10.0.0.1", "10.0.0.2"])
+        XCTAssertEqual(result.invalidLines, [TargetFileParser.InvalidLine(lineNumber: 4, content: "not-an-ip")])
+    }
 }

@@ -129,6 +129,47 @@ final class ScanLifecycleTests: XCTestCase {
         XCTAssertNil(controller.hosts.first?.serviceTitle)
         XCTAssertNil(controller.nextRescanAt)
     }
+
+    func testStandalonePortScanRecordsPositiveDuration() async {
+        var operations = ScanController.Operations()
+        operations.scan = { [self] _, _ in stream("10.0.0.1") }
+        operations.probe = { _, _ in
+            try? await Task.sleep(for: .milliseconds(35))
+            return [80, 443]
+        }
+        let controller = ScanController(operations: operations)
+        defer { controller.stop() }
+        controller.rangeInput = "10.0.0.1"
+        controller.profile = .quick
+        controller.start()
+        await waitUntil { !controller.isScanning }
+
+        guard let hostID = controller.hosts.first?.id else {
+            XCTFail("Expected scanned host")
+            return
+        }
+        controller.runPortScan(ports: [80, 443], fetchBanners: false, targetIds: [hostID])
+        await waitUntil { !controller.isScanning }
+        XCTAssertGreaterThan(controller.lastDuration ?? 0, 0.01)
+    }
+
+    func testEnglishFormatCountAndHeadlessSyntheticLabels() {
+        let prev = Localization.current
+        defer { Localization.set(prev, persist: false) }
+        Localization.set(.en, persist: false)
+
+        XCTAssertEqual(Format.count(0, "device"), "0 devices")
+        XCTAssertEqual(Format.count(1, "device"), "1 device")
+        XCTAssertEqual(Format.count(2, "device"), "2 devices")
+
+        let model = AppModel(startServices: false)
+        SyntheticScan.load(into: model)
+        let studio = model.scan.hosts.first { $0.ip == "192.168.1.12" }
+        XCTAssertNotNil(studio)
+        if let studio {
+            XCTAssertEqual(model.scan.label(for: studio), "Booth Mac Studio #stage")
+        }
+    }
 }
 
 private actor BannerGate {

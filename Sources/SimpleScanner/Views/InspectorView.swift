@@ -5,8 +5,14 @@ import SwiftUI
 struct InspectorView: View {
     @Bindable var model: AppModel
     @FocusState private var labelFocused: Bool
-    @State private var labelText = ""
+    @State private var labelText: String
     @State private var savedFlash = false
+
+    init(model: AppModel) {
+        self.model = model
+        let initial = model.inspectedHost.flatMap { model.scan.label(for: $0) } ?? ""
+        self._labelText = State(initialValue: initial)
+    }
 
     var body: some View {
         Group {
@@ -22,6 +28,7 @@ struct InspectorView: View {
         .background(Theme.panel.swiftUI)
         .onChange(of: model.inspectedHost?.id) { _, _ in syncLabel() }
         .onChange(of: model.inspectedHost?.mac) { _, _ in syncLabel() }
+        .onChange(of: model.inspectedHost.flatMap { model.scan.label(for: $0) }) { _, _ in syncLabel() }
         .onAppear { syncLabel() }
         .onChange(of: model.labelFocusRequest) { _, _ in labelFocused = true }
     }
@@ -232,7 +239,7 @@ struct InspectorView: View {
                 .help(L("Analyser les ports de cet appareil (⌘P)", "Scan ports on this device (⌘P)"))
             }
             if host.openPorts.isEmpty {
-                Text(model.scan.portScanInProgress ? L("Analyse en cours…", "Scanning…") : L("Aucun port connu. Lancez une analyse ou le profil Approfondi.", "No known open ports. Run a port scan or use the Deep profile."))
+                Text(model.scan.portScanInProgress ? L("Analyse en cours…", "Scanning…") : L("Aucun port connu. Lancer une analyse ou le profil Approfondi.", "No known open ports. Run a port scan or use the Deep profile."))
                     .font(.system(size: 11)).foregroundStyle(Theme.textFaint.swiftUI)
             } else {
                 FlowLayout(spacing: 5) {
@@ -267,7 +274,7 @@ struct InspectorView: View {
                 stat(L("moy.", "avg"), model.monitor.avgRTT.map(Format.latency))
                 stat("min", model.monitor.minRTT.map(Format.latency))
                 stat("max", model.monitor.maxRTT.map(Format.latency))
-                stat(L("perte", "loss"), model.monitor.samples.isEmpty ? nil : "\(Int((model.monitor.lossRate * 100).rounded())) %")
+                stat(L("perte", "loss"), model.monitor.samples.isEmpty ? nil : Format.percent(Int((model.monitor.lossRate * 100).rounded())))
             }
         }
     }
@@ -362,7 +369,7 @@ struct InspectorView: View {
         VStack(spacing: 10) {
             Spacer()
             Image(systemName: "info.circle").font(.system(size: 26)).foregroundStyle(Theme.textFaint.swiftUI)
-            Text(L("Sélectionnez un appareil", "Select a Device")).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.textDim.swiftUI)
+            Text(L("Sélectionner un appareil", "Select a Device")).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.textDim.swiftUI)
             Text(L("Sa fiche s'affichera ici : noms, fabricant, services, ports, ping en direct et actions.", "Its details will appear here: names, vendor, services, ports, live ping, and actions."))
                 .font(.system(size: 11)).foregroundStyle(Theme.textFaint.swiftUI).multilineTextAlignment(.center)
             Spacer()

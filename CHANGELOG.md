@@ -3,6 +3,15 @@ Changelog
 
 The version is `VERSION` in `Scripts/bundle.sh` (and `AppVersion.defaultVersion`); each release is tagged `vX.Y.Z` in git.
 
+1.0.0 — 2026-12-11
+------------------
+
+- Alignement de version `1.0.0` entre `Scripts/bundle.sh` et `AppVersion.defaultVersion` avec date de build (`CFBundleBuildDate`) dans À propos.
+- **Moteur & fiabilité** : `BannerProbe.fetch` interroge désormais aussi les ports `8080` (HTTP) et `8443` (HTTPS) cohérents avec le scan de ports ; `ICMPPinger.receiveLoop` bloque sans réveil périodique (`poll` infini, 0 % CPU au repos) ; `ScanController.runPortScan` et `finishRun`/`stop` mesurent la durée exacte des scans rapides et des analyses de ports ; mode hors-interface (`--snapshot`, `--self-test`) strictement isolé sans écriture dans les préférences utilisateur (`persistEnabled: false`).
+- **Mises à jour & menus** : comparaison SemVer pré-versions (`1.0.0` > `1.0.0-beta.1`) et script de remplacement atomique (`set -eu`, attente PID, staging `.new` + rollback `.bak`) dans `SimpleUpdater` ; restauration des raccourcis système Couper/Copier/Coller (`CommandGroup(after: .pasteboard)`, Copier l'IP sur `⇧⌘C`, Nommer sur `⌘L` / `⏎` dans la liste).
+- **Durcissement réseau, parseurs, export & mise en page compacte** : assainissement des latences non finies ou négatives (`NaN`/`Inf`/`< 0`) et des ports hors plage (`1…65535`) dans `ExportService` (CSV/JSON) et `ScanSnapshot` ; annulation coopérative immédiate (`withTaskCancellationHandler`) dans `DNSResolver.reverseLookup` et `NetBIOSResolver.resolve` ; filtrage des caractères de contrôle et contrôle de bornes `QDCOUNT` dans `NetBIOSResolver.parseResponse` ; préservation des numéros de ligne après lignes vides et plafond strict `maxAddresses` par jeton dans `TargetFileParser` ; `TopBar` adaptative (`960×560` et `1024×680`) empêchant tout retour à la ligne du sélecteur de profil et calcul dynamique de largeur des puces dans `DeviceList` (`+ --width/--height` sur `--snapshot`).
+- **Interface & conformité SimpleFamily** : `AboutSheet` élargie (`680 px`, sous-titre complet sans troncature, cartes `POINTS FORTS` de même hauteur, pied de page sur une ligne avec liens `adrien-m.net` et `adrien-m.net/software`), ordre canonique de la `StatusBar` (`? aide`, `⌘/ raccourcis`, version, `↑ MAJ`), synchronisation immédiate du champ `Nom` dans l'inspecteur, limitation propre des puces dans la colonne `Services et ports` sans découpe à mi-puce, copie française impersonnelle (`G55`/`G56`), pluriel anglais `0 devices`, et ajout de `--view settings` à `--snapshot`.
+
 0.9.0 — 2026-10-23
 ------------------
 

@@ -94,4 +94,13 @@ final class LocalServiceTests: XCTestCase {
         XCTAssertNil(WakeOnLAN.magicPacket(mac: "ff:ff:ff:ff:ff:ff"))
         XCTAssertNil(WakeOnLAN.magicPacket(mac: "28:6f:b9:00:00:ZZ"))
     }
+
+    func testBannerProbePlanIncludes8080And8443InPriorityOrder() {
+        let full = BannerProbe.probePlan(for: [22, 8080, 8443, 80, 443, 5000])
+        XCTAssertEqual(full.map(\.port), [443, 8443, 80, 8080, 22])
+        XCTAssertEqual(full.map(\.scheme), ["https", "https", "http", "http", "ssh"])
+
+        let altOnly = BannerProbe.probePlan(for: [8080])
+        XCTAssertEqual(altOnly, [BannerProbe.ProbeTarget(scheme: "http", port: 8080)])
+    }
 }

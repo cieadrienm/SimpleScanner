@@ -58,16 +58,27 @@ struct StatusBar: View {
             Text(summary)
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(Theme.textFaint.swiftUI)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .contentTransition(.numericText())
                 .animation(.easeOut(duration: 0.2), value: summary)
 
             Divider().frame(height: 12)
 
             HStack(spacing: 12) {
+                Button { model.showHelp = true } label: { Text(L("? aide", "? help")).lineLimit(1) }
+                    .buttonStyle(.plain).help(L("Guide d'utilisation (⌘?)", "User Guide (⌘?)"))
+                Button { model.showShortcuts = true } label: { Text(L("⌘/ raccourcis", "⌘/ shortcuts")).lineLimit(1) }
+                    .buttonStyle(.plain).help(L("Raccourcis clavier (⌘/)", "Keyboard Shortcuts (⌘/)"))
+                Button { model.showAbout = true } label: {
+                    Text(AppVersion.current.shortLabel).foregroundStyle(Theme.textDim.swiftUI).lineLimit(1)
+                }
+                .buttonStyle(.plain).help(L("À propos de SimpleScanner \(AppVersion.current.description)", "About SimpleScanner \(AppVersion.current.description)"))
                 if case .updateAvailable(let rel) = model.updater.state {
                     Button { model.showUpdater = true } label: {
                         Text(L("↑ MAJ v\(rel.version)", "↑ Update v\(rel.version)"))
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .lineLimit(1)
                             .foregroundStyle(Theme.background.swiftUI)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
@@ -76,17 +87,10 @@ struct StatusBar: View {
                     .buttonStyle(.plain)
                     .help(L("Une mise à jour (v\(rel.version)) est disponible", "An update (v\(rel.version)) is available"))
                 }
-                Button { model.showHelp = true } label: { Text(L("? aide", "? help")) }
-                    .buttonStyle(.plain).help(L("Guide d'utilisation (⌘?)", "User Guide (⌘?)"))
-                Button { model.showShortcuts = true } label: { Text(L("⌘/ raccourcis", "⌘/ shortcuts")) }
-                    .buttonStyle(.plain).help(L("Raccourcis clavier (⌘/)", "Keyboard Shortcuts (⌘/)"))
-                Button { model.showAbout = true } label: {
-                    Text(AppVersion.current.shortLabel).foregroundStyle(Theme.textDim.swiftUI)
-                }
-                .buttonStyle(.plain).help(L("À propos de SimpleScanner \(AppVersion.current.description)", "About SimpleScanner \(AppVersion.current.description)"))
             }
             .font(.system(size: 10.5, design: .monospaced))
             .foregroundStyle(Theme.textFaint.swiftUI)
+            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
         .frame(height: 24)

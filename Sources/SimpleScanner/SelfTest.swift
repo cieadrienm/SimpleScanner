@@ -32,7 +32,7 @@ enum SelfTest {
 
     static func run() async throws {
         // 1. Pure core
-        try check(AppVersion.current.version == "0.9.0", "Version attendue 0.9.0, lue \(AppVersion.current.version)")
+        try check(AppVersion.current.version == AppVersion.defaultVersion, "Version attendue \(AppVersion.defaultVersion), lue \(AppVersion.current.version)")
         let parsed = ScanRange.parseAll("192.168.1.0/30, 10.0.0.5")
         try check(parsed.firstInvalidIndex == nil && ScanRange.uniqueAddresses(parsed.ranges) == ["10.0.0.5", "192.168.1.1", "192.168.1.2"], "ScanRange.parseAll")
         try check(OUILookup.shared.isAvailable, "Base des fabricants introuvable")

@@ -8,42 +8,52 @@ struct TopBar: View {
     @State private var pulse = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            IconButton(symbol: "sidebar.left", helpText: L("Afficher ou masquer la barre latérale (⌥⌘S)", "Show or hide the sidebar (⌥⌘S)"), active: model.showSidebar) {
-                model.showSidebar.toggle()
+        GeometryReader { geo in
+            let w = geo.size.width
+            let isCompact = w < 1120
+            let isTight = w < 1000
+            let rangeW: CGFloat = isTight ? 164 : (isCompact ? 188 : 236)
+            let searchW: CGFloat = isTight ? 140 : (isCompact ? 162 : 200)
+
+            HStack(spacing: isTight ? 6 : (isCompact ? 7 : 10)) {
+                IconButton(symbol: "sidebar.left", helpText: L("Afficher ou masquer la barre latérale (⌥⌘S)", "Show or hide the sidebar (⌥⌘S)"), active: model.showSidebar) {
+                    model.showSidebar.toggle()
+                }
+
+                Divider().frame(height: 16).padding(.horizontal, isCompact ? 0 : 2)
+
+                networkMenu
+                rangeField(width: rangeW)
+                IconButton(
+                    symbol: model.scan.isCurrentRangeSaved ? "star.fill" : "star",
+                    helpText: model.scan.isCurrentRangeSaved ? L("Retirer ce réseau des favoris", "Remove this network from favorites") : L("Garder ce réseau en favori", "Save this network as a favorite"),
+                    tint: Theme.accent.swiftUI,
+                    disabled: model.scan.rangeInput.isEmpty || model.scan.importedTargets != nil
+                ) {
+                    model.scan.toggleSaveCurrentRange()
+                }
+                .symbolEffect(.bounce, value: model.scan.isCurrentRangeSaved)
+
+                Divider().frame(height: 16).padding(.horizontal, isCompact ? 0 : 2)
+
+                scanButton
+                profilePicker(compact: isCompact)
+                toolsMenu
+
+                Spacer(minLength: 4)
+
+                searchField(width: searchW)
+
+                IconButton(symbol: "sidebar.right", helpText: L("Afficher ou masquer la fiche de l'appareil (⌥⌘I)", "Show or hide the device inspector (⌥⌘I)"), active: model.showInspector) {
+                    model.toggleInspector()
+                }
             }
-
-            Divider().frame(height: 16).padding(.horizontal, 2)
-
-            networkMenu
-            rangeField
-            IconButton(
-                symbol: model.scan.isCurrentRangeSaved ? "star.fill" : "star",
-                helpText: model.scan.isCurrentRangeSaved ? L("Retirer ce réseau des favoris", "Remove this network from favorites") : L("Garder ce réseau en favori", "Save this network as a favorite"),
-                tint: Theme.accent.swiftUI,
-                disabled: model.scan.rangeInput.isEmpty || model.scan.importedTargets != nil
-            ) {
-                model.scan.toggleSaveCurrentRange()
-            }
-            .symbolEffect(.bounce, value: model.scan.isCurrentRangeSaved)
-
-            Divider().frame(height: 16).padding(.horizontal, 2)
-
-            scanButton
-            profilePicker
-            toolsMenu
-
-            Spacer(minLength: 6)
-
-            searchField
-
-            IconButton(symbol: "sidebar.right", helpText: L("Afficher ou masquer la fiche de l'appareil (⌥⌘I)", "Show or hide the device inspector (⌥⌘I)"), active: model.showInspector) {
-                model.toggleInspector()
-            }
+            .padding(.horizontal, isTight ? 10 : 12)
+            .frame(width: w, height: 44, alignment: .leading)
         }
-        .padding(.horizontal, 12)
         .frame(height: 44)
         .background(Theme.panel.swiftUI)
+        .clipped()
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator.swiftUI).frame(height: 1) }
         .onChange(of: model.searchFocusRequest) { _, _ in searchFocused = true }
     }
@@ -92,7 +102,7 @@ struct TopBar: View {
     }
 
     @ViewBuilder
-    private var rangeField: some View {
+    private func rangeField(width: CGFloat) -> some View {
         if let imported = model.scan.importedTargets {
             HStack(spacing: 6) {
                 Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Theme.accent.swiftUI)
@@ -107,14 +117,14 @@ struct TopBar: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 5).fill(Theme.accent.swiftUI.opacity(0.12)))
-            .frame(maxWidth: 260)
+            .frame(maxWidth: width)
         } else {
             CommitField(value: model.scan.rangeInput, placeholder: "192.168.1.0/24, 10.0.0.1-10.0.0.50", monospaced: true, onCommit: { text in
                 model.setRange(text)
             }, onSubmit: { _ in
                 if !model.scan.isScanning, model.scan.canStart { model.startScan() }
             })
-            .frame(width: 236)
+            .frame(width: width)
             .disabled(model.scan.isScanning)
             .help(L("Adresse, CIDR ou plage ; plusieurs valeurs séparées par des virgules. Entrée lance le scan.", "Address, CIDR, or range; multiple values separated by commas. Return starts the scan."))
         }
@@ -136,11 +146,12 @@ struct TopBar: View {
                 TextButton(title: L("Scanner", "Scan"), symbol: "dot.radiowaves.left.and.right", prominent: true, disabled: !model.scan.canStart) { model.startScan() }
             }
         }
+        .fixedSize()
         .animation(.easeOut(duration: 0.18), value: model.scan.isScanning)
         .help(model.scan.isScanning ? L("Arrêter le scan (⌘.)", "Stop scan (⌘.)") : L("Découvrir les appareils (⌘R)", "Discover devices (⌘R)"))
     }
 
-    private var profilePicker: some View {
+    private func profilePicker(compact: Bool) -> some View {
         HStack(spacing: 2) {
             ForEach(ScanProfile.allCases) { profile in
                 let active = model.defaultProfile == profile
@@ -149,8 +160,10 @@ struct TopBar: View {
                 } label: {
                     Text(profile.label)
                         .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(active ? Theme.background.swiftUI : Theme.textDim.swiftUI)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, compact ? 6 : 8)
                         .padding(.vertical, 4)
                         .background(RoundedRectangle(cornerRadius: 4).fill(active ? Theme.accent.swiftUI : Color.clear))
                         .contentShape(Rectangle())
@@ -159,6 +172,7 @@ struct TopBar: View {
                 .help(profile.description)
             }
         }
+        .fixedSize()
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 5.5).fill(Color.white.opacity(0.05)))
         .animation(.easeOut(duration: 0.15), value: model.defaultProfile)
@@ -195,7 +209,7 @@ struct TopBar: View {
         .popover(isPresented: $model.showSubnetCalculator, arrowEdge: .bottom) { SubnetCalculatorPopover(model: model) }
     }
 
-    private var searchField: some View {
+    private func searchField(width: CGFloat) -> some View {
         @Bindable var scan = model.scan
         return HStack(spacing: 5) {
             Image(systemName: "magnifyingglass")
@@ -217,7 +231,7 @@ struct TopBar: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 4)
-        .frame(width: 200)
+        .frame(width: width)
         .background(
             RoundedRectangle(cornerRadius: 5)
                 .fill(Color.white.opacity(0.05))

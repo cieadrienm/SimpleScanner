@@ -116,20 +116,24 @@ struct PreferencesView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
             SectionHeader(L("Scan", "Scan"))
             FieldRow(L("Profil par défaut", "Default profile"), width: 130) {
                 Picker("", selection: $model.defaultProfile) {
                     ForEach(ScanProfile.allCases) { Text($0.label).tag($0) }
                 }
-                .labelsHidden().frame(width: 160)
+                .labelsHidden().frame(width: 170)
             }
-            Text(model.defaultProfile.description).font(.system(size: 10.5)).foregroundStyle(Theme.textFaint.swiftUI).padding(.leading, 138)
+            Text(model.defaultProfile.description)
+                .font(.system(size: 10.5))
+                .foregroundStyle(Theme.textFaint.swiftUI)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 138)
             FieldRow(L("Rescan automatique", "Auto-rescan"), width: 130) {
                 Picker("", selection: $model.rescanInterval) {
                     ForEach(RescanInterval.allCases) { Text($0.label).tag($0) }
                 }
-                .labelsHidden().frame(width: 160)
+                .labelsHidden().frame(width: 170)
             }
             Divider().overlay(Theme.separator.swiftUI)
             SectionHeader(L("Affichage", "Display"))
@@ -137,7 +141,7 @@ struct PreferencesView: View {
                 Picker("", selection: $model.language) {
                     ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
                 }
-                .labelsHidden().frame(width: 160)
+                .labelsHidden().frame(width: 170)
             }
             Toggle(L("Afficher les adresses sans réponse", "Show non-responding addresses"), isOn: $model.showDeadHosts).font(.system(size: 11.5)).foregroundStyle(Theme.text.swiftUI)
             Toggle(L("Barre latérale", "Sidebar"), isOn: $model.showSidebar).font(.system(size: 11.5)).foregroundStyle(Theme.text.swiftUI)
@@ -159,14 +163,14 @@ struct PreferencesView: View {
             Divider().overlay(Theme.separator.swiftUI)
             SectionHeader(L("Confidentialité", "Privacy"))
             Text(L(
-                "SimpleScanner n'envoie aucune donnée du réseau : pas de télémétrie, pas de compte. La base des fabricants (registre IEEE) est embarquée.",
-                "SimpleScanner never sends your network data: no telemetry, no account. The vendor database (IEEE registry) is bundled offline."
+                "SimpleScanner n'envoie aucune donnée du réseau\u{00A0}: pas de télémétrie, pas de compte. La base des fabricants (registre IEEE) est embarquée. Seule la vérification optionnelle des mises à jour interroge GitHub Releases en HTTPS.",
+                "SimpleScanner never sends network data: no telemetry, no account. The vendor database (IEEE registry) is bundled offline. Only the optional update check contacts GitHub Releases over HTTPS."
             ))
                 .font(.system(size: 11)).foregroundStyle(Theme.textDim.swiftUI).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(20)
-        .frame(width: 440, height: 460)
+        .frame(width: 480, height: 500)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
     }
@@ -192,9 +196,9 @@ struct ShortcutsSheet: View {
                 ("↑ / ↓", L("Parcourir la liste", "Navigate list")),
                 (L("⇧-clic, ⌘-clic", "⇧-click, ⌘-click"), L("Sélection multiple", "Multi-select")),
                 (L("Double-clic", "Double-click"), L("Ouvrir la fiche de l'appareil", "Open device inspector")),
-                ("⏎", L("Nommer l'appareil sélectionné", "Label selected device")),
-                ("⌘C", L("Copier la ou les adresses IP", "Copy IP address(es)")),
-                ("⌘A", L("Tout sélectionner", "Select all")),
+                ("⌘L / ⏎", L("Nommer l'appareil sélectionné", "Label selected device")),
+                ("⇧⌘C", L("Copier la ou les adresses IP", "Copy IP address(es)")),
+                ("⇧⌘A", L("Tout sélectionner (appareils)", "Select all devices")),
                 ("⇧⌘R", L("Actualiser la sélection", "Refresh selection")),
                 ("⌘P", L("Analyser les ports de la sélection", "Scan ports on selection")),
                 ("⇧⌘W", L("Wake-on-LAN", "Wake-on-LAN")),
@@ -311,12 +315,19 @@ struct AboutSheet: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("SimpleScanner").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.text.swiftUI)
                         versionBadge
+                        if !AppVersion.current.buildDateLabel.isEmpty {
+                            Text(AppVersion.current.buildDateLabel)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.textFaint.swiftUI)
+                        }
                     }
                     Text(L(
                         "Scanner réseau natif, ultra-léger et rapide pour macOS — dans la lignée de SimpleAudio et SimpleRecorder",
                         "Fast, ultra-lightweight native network scanner for macOS — in the spirit of SimpleAudio and SimpleRecorder"
                     ))
                         .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.textDim.swiftUI)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         pill(icon: "bolt.fill", text: ICMPPinger.shared != nil ? L("ICMP natif", "Native ICMP") : L("ICMP indisponible", "ICMP unavailable"), tint: ICMPPinger.shared != nil ? Theme.alive : Theme.textFaint)
                         pill(icon: "antenna.radiowaves.left.and.right", text: model.mdns.isRunning ? L("Bonjour à l'écoute", "Bonjour listening") : L("Bonjour arrêté", "Bonjour stopped"), tint: model.mdns.isRunning ? Theme.bonjour : Theme.textFaint)
@@ -328,39 +339,44 @@ struct AboutSheet: View {
             }
             Rectangle().fill(Theme.separator.swiftUI).frame(height: 1)
             VStack(alignment: .leading, spacing: 8) {
-                Text(L("CE QU'IL FAIT", "WHAT IT DOES")).font(.system(size: 10, weight: .semibold)).kerning(0.8).foregroundStyle(Theme.textFaint.swiftUI)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(Self.features) { item in
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: item.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(item.tint.swiftUI)
-                                .frame(width: 24, height: 24).background(RoundedRectangle(cornerRadius: 6).fill(item.tint.swiftUI.opacity(0.14)))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.text.swiftUI)
-                                Text(item.detail).font(.system(size: 10.5)).foregroundStyle(Theme.textDim.swiftUI).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                Text(L("POINTS FORTS", "HIGHLIGHTS")).font(.system(size: 10, weight: .semibold)).kerning(0.8).foregroundStyle(Theme.textFaint.swiftUI)
+                VStack(spacing: 10) {
+                    HStack(alignment: .top, spacing: 10) {
+                        featureCard(Self.features[0])
+                        featureCard(Self.features[1])
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 10) {
+                        featureCard(Self.features[2])
+                        featureCard(Self.features[3])
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Rectangle().fill(Theme.separator.swiftUI).frame(height: 1)
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("Adrien Mondot ·")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Theme.text.swiftUI)
+                            .fixedSize(horizontal: true, vertical: false)
                         Button {
                             NSWorkspace.shared.open(URL(string: "https://adrien-m.net")!)
                         } label: {
                             HStack(spacing: 4) {
-                                Text("Adrien Mondot · cie Adrien M — adrien-m.net")
+                                Text("cie Adrien M")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .underline()
+                                Text("(adrien-m.net)")
+                                    .font(.system(size: 10.5, design: .monospaced))
                                 Image(systemName: "arrow.up.right.square")
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 9.5))
                             }
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(Theme.text.swiftUI)
+                            .foregroundStyle(Theme.accent.swiftUI)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
                         .onHover { inside in
                             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
                         }
@@ -380,18 +396,19 @@ struct AboutSheet: View {
                             .foregroundStyle(Theme.accent.swiftUI)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
                         .onHover { inside in
                             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
                         }
                         .help("https://adrien-m.net/software")
                     }
                     Text(L(
-                        "Licence GPL v3+. Issu d'iPScanner de Canberk Kılıçarslan (licence MIT). Registre des fabricants : IEEE Standards Association. Aucune télémétrie.",
+                        "Licence GPL v3+. Issu d'iPScanner de Canberk Kılıçarslan (licence MIT). Registre des fabricants\u{00A0}: IEEE Standards Association. Aucune télémétrie.",
                         "GPL v3+ license. Derived from iPScanner by Canberk Kılıçarslan (MIT license). Vendor registry: IEEE Standards Association. Zero telemetry."
                     ))
                         .font(.system(size: 10.5)).foregroundStyle(Theme.textFaint.swiftUI).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
+                Spacer(minLength: 6)
                 Button {
                     close()
                     DispatchQueue.main.async {
@@ -404,7 +421,7 @@ struct AboutSheet: View {
                     }
                 } label: {
                     if case .updateAvailable(let rel) = model.updater.state {
-                        Label(L("↑ Mise à jour v\(rel.version)", "↑ Update v\(rel.version)"), systemImage: "arrow.down.circle.fill")
+                        Label(L("↑ MAJ v\(rel.version)", "↑ Update v\(rel.version)"), systemImage: "arrow.down.circle.fill")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(Theme.accent.swiftUI)
                     } else {
@@ -414,15 +431,32 @@ struct AboutSheet: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
                 Button { close(); openHelp() } label: { Label(L("Guide (⌘?)", "Guide (⌘?)"), systemImage: "book.closed").font(.system(size: 11.5)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.textDim.swiftUI)
+                    .fixedSize(horizontal: true, vertical: false)
                 Button(L("OK", "OK"), action: close).keyboardShortcut(.defaultAction)
             }
         }
         .padding(22)
-        .frame(width: 640)
+        .frame(width: 680)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+    }
+
+    private func featureCard(_ item: Feature) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: item.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(item.tint.swiftUI)
+                .frame(width: 24, height: 24).background(RoundedRectangle(cornerRadius: 6).fill(item.tint.swiftUI.opacity(0.14)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.text.swiftUI)
+                Text(item.detail).font(.system(size: 10.5)).foregroundStyle(Theme.textDim.swiftUI).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
     }
 
     private var appIcon: some View {
@@ -601,7 +635,7 @@ struct UpdateSheet: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.text.swiftUI)
                     Spacer()
-                    Text("\(Int((progress * 100).rounded()))%")
+                    Text(Format.percent(Int((progress * 100).rounded())))
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.textDim.swiftUI)
                 }

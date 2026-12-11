@@ -1,6 +1,6 @@
 # SimpleScanner
 
-Scanner réseau natif, ultra-léger (~5 Mo, aucune dépendance) et rapide pour macOS, conçu dans le même esprit que **SimpleAudio**, **SimpleMIDIPlayer** et **SimpleRecorder** (**cie Adrien M**). Issu d'[iPScanner](https://github.com/canberkys/iPScanner) de Canberk Kılıçarslan (MIT), réécrit autour d'un moteur ICMP natif et de l'interface sombre de la famille.
+Scanner réseau natif, ultra-léger (~5 Mo, aucune dépendance) et rapide pour macOS, conçu dans le même esprit que **SimpleAudio**, **SimpleMIDIPlayer** et **SimpleRecorder** (**cie Adrien M** — [adrien-m.net](https://adrien-m.net) · [adrien-m.net/software](https://adrien-m.net/software)). Issu d'[iPScanner](https://github.com/canberkys/iPScanner) de Canberk Kılıçarslan (MIT), réécrit autour d'un moteur ICMP natif et de l'interface sombre de la famille.
 
 ## Fonctionnalités
 
@@ -43,7 +43,7 @@ Options : `--profile quick|standard|deep`, `--ports <liste>`, `--banners`, `--fo
 
 ## Ce que les résultats veulent dire
 
-- **Sans réponse** ne prouve pas l'absence : un appareil peut bloquer le ping et ne rien publier. Sur votre réseau direct, l'absence d'entrée ARP est en revanche un signe fort.
+- **Sans réponse** ne prouve pas l'absence : un appareil peut bloquer le ping et ne rien publier. Sur un réseau direct, l'absence d'entrée ARP est en revanche un signe fort.
 - L'**adresse MAC** n'est connue que des voisins directs ; les adresses privées (iPhone, iPad, Android récents) ne révèlent pas le fabricant.
 - Le **type d'appareil** est une estimation ; les indices sont affichés dans la fiche.
 - **Wake-on-LAN** envoie le paquet magique en diffusion sur le port 9 ; rien ne confirme le réveil.
@@ -51,7 +51,7 @@ Options : `--profile quick|standard|deep`, `--ports <liste>`, `--banners`, `--fo
 
 ## Confidentialité
 
-Aucune télémétrie, aucun compte, aucune connexion sortante hors de votre réseau. Le registre des fabricants ([IEEE](https://standards-oui.ieee.org/)) est embarqué ; `Scripts/build-vendor-db.py` le régénère depuis `data/ieee`.
+Aucune télémétrie, aucun compte, aucune donnée réseau transmise vers l'extérieur. Le registre des fabricants ([IEEE](https://standards-oui.ieee.org/)) est embarqué ; `Scripts/build-vendor-db.py` le régénère depuis `data/ieee`. Seule la vérification optionnelle des mises à jour interroge GitHub Releases en HTTPS.
 
 ## Crédits
 

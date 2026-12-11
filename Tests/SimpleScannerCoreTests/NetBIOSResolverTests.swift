@@ -138,4 +138,16 @@ final class NetBIOSResolverTests: XCTestCase {
         let result = NetBIOSResolver.parseResponse(data)
         XCTAssertEqual(result?.computerName, "SRV01")
     }
+
+    func testParseStripsControlCharsAndHandlesTruncatedQuestionSection() {
+        let withControl = makeResponse(names: [("SRV\n01\r\t", 0x00, false), ("WORK\u{07}GRP", 0x00, true)])
+        let parsed = NetBIOSResolver.parseResponse(withControl)
+        XCTAssertEqual(parsed?.computerName, "SRV01")
+        XCTAssertEqual(parsed?.workgroup, "WORKGRP")
+
+        // Truncated packet claiming QDCOUNT = 1 with only the root NUL byte and missing QTYPE/QCLASS (4 bytes)
+        var truncated = Data([0x12, 0x34, 0x84, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00])
+        truncated.append(0x00) // empty root name, no QTYPE/QCLASS bytes
+        XCTAssertNil(NetBIOSResolver.parseResponse(truncated))
+    }
 }

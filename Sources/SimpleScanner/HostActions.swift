@@ -144,7 +144,7 @@ enum HostActions {
 
     private static func open(_ url: URL) {
         guard NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
-            notify(L("Aucune application compatible", "No compatible application"), L("Installez une application qui prend en charge ce type de connexion (\(url.scheme ?? url.pathExtension)).", "Install an application that supports this connection type (\(url.scheme ?? url.pathExtension))."))
+            notify(L("Aucune application compatible", "No compatible application"), L("Installer une application prenant en charge ce type de connexion (\(url.scheme ?? url.pathExtension)).", "Install an application that supports this connection type (\(url.scheme ?? url.pathExtension))."))
             return
         }
         if !NSWorkspace.shared.open(url) { notify(L("Ouverture impossible", "Could not open connection"), L("L'application choisie n'a pas pu ouvrir cette connexion.", "The selected application could not open this connection.")) }

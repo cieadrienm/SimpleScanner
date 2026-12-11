@@ -18,4 +18,17 @@ final class DNSResolverTests: XCTestCase {
         XCTAssertNil(result)
         XCTAssertLessThan(elapsed, 1.5, "reverseLookup should return near the requested timeout, not wait on the blocking lookup")
     }
+
+    func testReverseLookupRespondsImmediatelyToTaskCancellation() async {
+        let start = Date()
+        let task = Task {
+            await DNSResolver.reverseLookup("192.0.2.1", timeout: .seconds(5))
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        task.cancel()
+        let result = await task.value
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertNil(result)
+        XCTAssertLessThan(elapsed, 0.8, "reverseLookup must unwind immediately when its task is cancelled instead of waiting for the full 5 s timeout")
+    }
 }

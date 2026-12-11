@@ -175,7 +175,14 @@ public final class ICMPPinger: @unchecked Sendable {
         var fromLength = socklen_t(MemoryLayout<sockaddr_in>.size)
         var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
         while true {
-            guard poll(&descriptor, 1, 100) > 0 else { continue }
+            descriptor.revents = 0
+            let ready = poll(&descriptor, 1, -1)
+            if ready < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            if ready == 0 { continue }
+            if (descriptor.revents & Int16(POLLNVAL | POLLERR)) != 0 { break }
             while true {
                 fromLength = socklen_t(MemoryLayout<sockaddr_in>.size)
                 let count = withUnsafeMutablePointer(to: &from) { pointer in

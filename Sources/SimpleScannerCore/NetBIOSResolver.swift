@@ -21,41 +21,49 @@ public enum NetBIOSResolver {
     public static let timeoutMs = 800
 
     public static func resolve(_ ip: String) async -> Result? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Result?, Never>) in
-            let queue = DispatchQueue.global(qos: .userInitiated)
-            let host = NWEndpoint.Host(ip)
-            guard let port = NWEndpoint.Port(rawValue: 137) else {
-                continuation.resume(returning: nil)
-                return
-            }
-            let connection = NWConnection(host: host, port: port, using: .udp)
-            let state = ResumeOnce()
-            let query = buildQuery(transactionID: UInt16.random(in: 0...UInt16.max))
+        guard !Task.isCancelled else { return nil }
+        guard let port = NWEndpoint.Port(rawValue: 137) else { return nil }
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        let host = NWEndpoint.Host(ip)
+        let connection = NWConnection(host: host, port: port, using: .udp)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Result?, Never>) in
+                let state = ResumeOnce()
+                let query = buildQuery(transactionID: UInt16.random(in: 0...UInt16.max))
 
-            let timeoutWork = DispatchWorkItem {
-                connection.cancel()
-                state.fire { continuation.resume(returning: nil) }
-            }
-            queue.asyncAfter(deadline: .now() + .milliseconds(timeoutMs), execute: timeoutWork)
-
-            connection.stateUpdateHandler = { newState in
-                switch newState {
-                case .ready:
-                    connection.send(content: query, completion: .contentProcessed { _ in })
-                    connection.receiveMessage { data, _, _, _ in
-                        timeoutWork.cancel()
-                        let parsed: Result? = data.flatMap { parseResponse($0) }
-                        connection.cancel()
-                        state.fire { continuation.resume(returning: parsed) }
-                    }
-                case .failed, .cancelled:
-                    timeoutWork.cancel()
+                let timeoutWork = DispatchWorkItem {
+                    connection.cancel()
                     state.fire { continuation.resume(returning: nil) }
-                default:
-                    break
+                }
+                queue.asyncAfter(deadline: .now() + .milliseconds(timeoutMs), execute: timeoutWork)
+
+                connection.stateUpdateHandler = { newState in
+                    switch newState {
+                    case .ready:
+                        connection.send(content: query, completion: .contentProcessed { _ in })
+                        connection.receiveMessage { data, _, _, _ in
+                            timeoutWork.cancel()
+                            let parsed: Result? = data.flatMap { parseResponse($0) }
+                            connection.cancel()
+                            state.fire { continuation.resume(returning: parsed) }
+                        }
+                    case .failed, .cancelled:
+                        timeoutWork.cancel()
+                        state.fire { continuation.resume(returning: nil) }
+                    default:
+                        break
+                    }
+                }
+                if Task.isCancelled {
+                    timeoutWork.cancel()
+                    connection.cancel()
+                    state.fire { continuation.resume(returning: nil) }
+                } else {
+                    connection.start(queue: queue)
                 }
             }
-            connection.start(queue: queue)
+        } onCancel: {
+            connection.cancel()
         }
     }
 
@@ -96,6 +104,7 @@ public enum NetBIOSResolver {
         let qdCount = Int(bytes[4]) << 8 | Int(bytes[5])
         for _ in 0..<qdCount {
             guard skipName(in: bytes, from: &i) else { return nil }
+            guard i + 4 <= bytes.count else { return nil }
             i += 4  // QTYPE + QCLASS
         }
 
@@ -120,8 +129,10 @@ public enum NetBIOSResolver {
             let isGroup  = (flagsHi & 0x80) != 0
             i += 18
 
-            let name = String(bytes: nameSlice, encoding: .ascii)?
-                .trimmingCharacters(in: CharacterSet(charactersIn: " \0")) ?? ""
+            // Keep only printable ASCII (0x20...0x7E) so control characters (\r, \n, \t, \0, BEL) never leak into names.
+            let printableBytes = nameSlice.filter { $0 >= 0x20 && $0 < 0x7F }
+            let name = (String(bytes: printableBytes, encoding: .ascii) ?? "")
+                .trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { continue }
 
             switch typeByte {

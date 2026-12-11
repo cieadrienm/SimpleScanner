@@ -173,4 +173,22 @@ final class ExportServiceTests: XCTestCase {
         XCTAssertEqual(decoded[0].label, "Router")
         XCTAssertEqual(decoded[0].openPorts, [80, 443])
     }
+
+    func testNonFiniteRTTIsSanitizedInCSVAndJSON() throws {
+        let rows = [
+            makeRow(ip: "10.0.0.1", rttMs: .nan),
+            makeRow(ip: "10.0.0.2", rttMs: .infinity),
+            makeRow(ip: "10.0.0.3", rttMs: -.infinity)
+        ]
+        let csv = ExportService.csv(rows: rows)
+        XCTAssertFalse(csv.lowercased().contains("nan"))
+        XCTAssertFalse(csv.lowercased().contains("inf"))
+
+        let jsonData = try ExportService.json(rows: rows)
+        let decoded = try JSONDecoder().decode([ExportService.Row].self, from: jsonData)
+        XCTAssertEqual(decoded.count, 3)
+        XCTAssertNil(decoded[0].rttMs)
+        XCTAssertNil(decoded[1].rttMs)
+        XCTAssertNil(decoded[2].rttMs)
+    }
 }

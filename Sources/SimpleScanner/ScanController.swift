@@ -30,6 +30,7 @@ final class ScanController {
         }
     }
     private let operations: Operations
+    private let persistEnabled: Bool
     private var generation = UUID()
     private(set) var phase = ScanPhase.discovery
 
@@ -104,11 +105,14 @@ final class ScanController {
     private var diffBaseline: ScanSnapshot?
     private var portScanTask: Task<Void, Never>?
 
-    init(operations: Operations = Operations()) {
+    init(operations: Operations = Operations(), persistEnabled: Bool = true) {
         self.operations = operations
-        self.labels = PersistedStore.loadLabels()
-        self.savedRanges = PersistedStore.loadRanges().sorted {
-            $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending
+        self.persistEnabled = persistEnabled
+        if persistEnabled {
+            self.labels = PersistedStore.loadLabels()
+            self.savedRanges = PersistedStore.loadRanges().sorted {
+                $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending
+            }
         }
     }
 
@@ -187,7 +191,7 @@ final class ScanController {
         labels.removeValue(forKey: host.ip)
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmed, !trimmed.isEmpty { labels[key] = trimmed } else { labels.removeValue(forKey: key) }
-        PersistedStore.saveLabels(labels)
+        if persistEnabled { PersistedStore.saveLabels(labels) }
     }
 
     // MARK: - Saved ranges
@@ -206,12 +210,12 @@ final class ScanController {
             savedRanges.append(SavedRange(range: key, name: nil))
             sortSavedRanges()
         }
-        PersistedStore.saveRanges(savedRanges)
+        if persistEnabled { PersistedStore.saveRanges(savedRanges) }
     }
 
     func removeSavedRange(_ range: String) {
         savedRanges.removeAll { $0.range == range }
-        PersistedStore.saveRanges(savedRanges)
+        if persistEnabled { PersistedStore.saveRanges(savedRanges) }
     }
 
     func renameSavedRange(_ range: String, to name: String?) {
@@ -219,7 +223,7 @@ final class ScanController {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         savedRanges[idx].name = (trimmed?.isEmpty == false) ? trimmed : nil
         sortSavedRanges()
-        PersistedStore.saveRanges(savedRanges)
+        if persistEnabled { PersistedStore.saveRanges(savedRanges) }
     }
 
     func loadSavedRange(_ range: String) {
@@ -271,7 +275,7 @@ final class ScanController {
         guard !parsed.ranges.isEmpty else { return .failure(TargetError(description: L("Saisir une plage d'adresses (par ex. 192.168.1.0/24).", "Enter an address range (e.g. 192.168.1.0/24)."))) }
         let totalHosts = ScanRange.totalHostCount(parsed.ranges)
         if totalHosts > Self.maxTargets {
-            return .failure(TargetError(description: L("Plage trop grande (\(totalHosts) adresses). Réduisez-la ou scindez-la.", "Range too large (\(totalHosts) addresses). Narrow or split it.")))
+            return .failure(TargetError(description: L("Plage trop grande (\(totalHosts) adresses). Réduire la plage ou la scinder.", "Range too large (\(totalHosts) addresses). Narrow or split it.")))
         }
         let addresses = ScanRange.uniqueAddresses(parsed.ranges)
         guard !addresses.isEmpty else { return .failure(TargetError(description: L("Aucune adresse à sonder.", "No address to probe."))) }
@@ -286,7 +290,7 @@ final class ScanController {
         case .failure(let error): lastError = error.description; return
         }
         if addresses.count > Self.maxTargets {
-            lastError = L("Liste trop grande (\(addresses.count) adresses). Réduisez-la ou scindez-la.", "List too large (\(addresses.count) addresses). Narrow or split it.")
+            lastError = L("Liste trop grande (\(addresses.count) adresses). Réduire la liste ou la scinder.", "List too large (\(addresses.count) addresses). Narrow or split it.")
             return
         }
 
@@ -307,13 +311,7 @@ final class ScanController {
         lastDuration = nil
         state = .scanning(scanned: 0, total: addresses.count)
 
-        elapsedTimer?.invalidate()
-        elapsedTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, let start = self.startDate else { return }
-                self.elapsed = Date().timeIntervalSince(start)
-            }
-        }
+        startElapsedTimer()
 
         let runProfile = profile
         let events = operations.scan(addresses, runProfile)
@@ -345,12 +343,24 @@ final class ScanController {
         elapsedTimer = nil
         cancelRescanTimer()
         if case .scanning(let s, let t) = state {
+            if let start = startDate { elapsed = Date().timeIntervalSince(start) }
             state = .stopped(scanned: s, total: t)
             lastDuration = elapsed
         }
     }
 
+    private func startElapsedTimer() {
+        elapsedTimer?.invalidate()
+        elapsedTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let start = self.startDate else { return }
+                self.elapsed = Date().timeIntervalSince(start)
+            }
+        }
+    }
+
     private func finishRun() {
+        if let start = startDate { elapsed = Date().timeIntervalSince(start) }
         elapsedTimer?.invalidate()
         elapsedTimer = nil
         portScanInProgress = false
@@ -400,6 +410,7 @@ final class ScanController {
         state = .scanning(scanned: hosts.count, total: hosts.count)
         startDate = Date()
         elapsed = 0
+        startElapsedTimer()
         portScanInProgress = true
         portScanProgress = (0, targets.count)
         portScanTask = Task { [weak self] in
@@ -530,7 +541,7 @@ final class ScanController {
         hosts = restored
         rebuildIndex()
         for (key, value) in snapshot.labels where labels[key] == nil { labels[key] = value }
-        PersistedStore.saveLabels(labels)
+        if persistEnabled { PersistedStore.saveLabels(labels) }
         selection = []
         elapsed = 0
         lastDuration = nil

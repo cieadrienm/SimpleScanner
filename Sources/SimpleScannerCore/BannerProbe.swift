@@ -2,17 +2,40 @@ import Foundation
 import Network
 
 public enum BannerProbe {
+    public struct ProbeTarget: Equatable, Sendable {
+        public let scheme: String
+        public let port: Int
+    }
+
+    /// Ordered banner probe plan for a host's open ports.
+    /// Priority: HTTPS (443, 8443) > HTTP (80, 8080) > SSH (22).
+    public static func probePlan(for openPorts: [Int]) -> [ProbeTarget] {
+        var plan: [ProbeTarget] = []
+        if openPorts.contains(443) { plan.append(ProbeTarget(scheme: "https", port: 443)) }
+        if openPorts.contains(8443) { plan.append(ProbeTarget(scheme: "https", port: 8443)) }
+        if openPorts.contains(80) { plan.append(ProbeTarget(scheme: "http", port: 80)) }
+        if openPorts.contains(8080) { plan.append(ProbeTarget(scheme: "http", port: 8080)) }
+        if openPorts.contains(22) { plan.append(ProbeTarget(scheme: "ssh", port: 22)) }
+        return plan
+    }
+
     /// Returns a short banner/title for a host based on what's responding on standard ports.
-    /// Priority: HTTPS title (443) > HTTP title (80) > SSH banner (22).
+    /// Priority: HTTPS title (443, 8443) > HTTP title (80, 8080) > SSH banner (22).
     public static func fetch(_ ip: String, openPorts: [Int]) async -> String? {
-        if !Task.isCancelled, openPorts.contains(443) {
-            if let t = await fetchHTTPTitle(ip, scheme: "https") { return t }
-        }
-        if !Task.isCancelled, openPorts.contains(80) {
-            if let t = await fetchHTTPTitle(ip, scheme: "http") { return t }
-        }
-        if !Task.isCancelled, openPorts.contains(22) {
-            if let b = await fetchSSHBanner(ip) { return b }
+        for target in probePlan(for: openPorts) {
+            if Task.isCancelled { return nil }
+            switch target.scheme {
+            case "https":
+                let portArg = target.port == 443 ? nil : target.port
+                if let t = await fetchHTTPTitle(ip, scheme: "https", port: portArg) { return t }
+            case "http":
+                let portArg = target.port == 80 ? nil : target.port
+                if let t = await fetchHTTPTitle(ip, scheme: "http", port: portArg) { return t }
+            case "ssh":
+                if let b = await fetchSSHBanner(ip, port: target.port) { return b }
+            default:
+                break
+            }
         }
         return nil
     }
@@ -29,7 +52,7 @@ public enum BannerProbe {
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout
         request.setValue("text/html,*/*;q=0.5", forHTTPHeaderField: "Accept")
-        request.setValue("SimpleScanner/0.9", forHTTPHeaderField: "User-Agent")
+        request.setValue("SimpleScanner/1.0", forHTTPHeaderField: "User-Agent")
 
         let session = httpSession
         do {

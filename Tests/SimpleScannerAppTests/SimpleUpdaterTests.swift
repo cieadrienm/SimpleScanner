@@ -17,6 +17,11 @@ final class SimpleUpdaterTests: XCTestCase {
         XCTAssertTrue(SimpleUpdater.isNewerVersion("0.9.0", candidateBuild: 42, than: "0.9.0", currentBuild: 41))
         XCTAssertFalse(SimpleUpdater.isNewerVersion("0.9.0", candidateBuild: 41, than: "0.9.0", currentBuild: 41))
         XCTAssertFalse(SimpleUpdater.isNewerVersion("0.9.0", candidateBuild: 40, than: "0.9.0", currentBuild: 41))
+
+        // Stable release is newer than pre-release of the same core semver
+        XCTAssertTrue(SimpleUpdater.isNewerVersion("1.0.0", than: "1.0.0-beta.1"))
+        XCTAssertFalse(SimpleUpdater.isNewerVersion("1.0.0-beta.1", than: "1.0.0"))
+        XCTAssertTrue(SimpleUpdater.isNewerVersion("1.0.0-beta.2", than: "1.0.0-beta.1"))
     }
 
     func testParseGitHubReleaseJSON() throws {
@@ -165,5 +170,15 @@ final class SimpleUpdaterTests: XCTestCase {
             environment: ["SIMPLE_UPDATE_URL": "https://example.com/manifest.json"]
         )
         XCTAssertEqual(upToDateUpdater.state, .upToDate("2.0.0"))
+    }
+
+    func testSwapScriptIsAtomicWithSetEUAndRollback() {
+        let script = SimpleUpdater.makeSwapScript()
+        XCTAssertTrue(script.contains("set -eu"))
+        XCTAssertTrue(script.contains("kill -0 \"$PID\""))
+        XCTAssertTrue(script.contains("STAGED=\"${DEST}.new\""))
+        XCTAssertTrue(script.contains("BACKUP=\"${DEST}.bak\""))
+        XCTAssertTrue(script.contains("ditto \"$NEW_APP\" \"$STAGED\""))
+        XCTAssertTrue(script.contains("mv \"$BACKUP\" \"$DEST\""))
     }
 }

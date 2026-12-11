@@ -60,12 +60,13 @@ struct SimpleScannerApp: App {
                 .disabled(model.scan.hosts.isEmpty)
         }
 
-        CommandGroup(replacing: .pasteboard) {
+        CommandGroup(after: .pasteboard) {
+            Divider()
             Button(L("Copier l'adresse IP", "Copy IP Address")) { model.copySelectedIPs() }
-                .keyboardShortcut("c", modifiers: [.command])
+                .keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(model.scan.selection.isEmpty)
-            Button(L("Tout sélectionner", "Select All")) { model.selectAll() }
-                .keyboardShortcut("a", modifiers: [.command])
+            Button(L("Tout sélectionner (appareils)", "Select All Devices")) { model.selectAll() }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
             Divider()
             Button(L("Rechercher", "Find")) { model.searchFocusRequest += 1 }
                 .keyboardShortcut("f", modifiers: [.command])
@@ -73,7 +74,7 @@ struct SimpleScannerApp: App {
 
         CommandMenu(L("Appareil", "Device")) {
             Button(L("Nommer l'appareil…", "Name Device…")) { model.revealInspector(); model.labelFocusRequest += 1 }
-                .keyboardShortcut(.return, modifiers: [])
+                .keyboardShortcut("l", modifiers: [.command])
                 .disabled(model.inspectedHost == nil)
             Button(L("Actualiser", "Refresh")) { model.refreshSelected() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
@@ -156,7 +157,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             headless = true
             let path = index + 1 < args.count && !args[index + 1].hasPrefix("-") ? args[index + 1] : "/tmp/simplescanner.png"
             let view = args.firstIndex(of: "--view").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "results"
-            Snapshot.runCLISnapshot(outputPath: path, view: view)
+            let width = args.firstIndex(of: "--width").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil }.map { CGFloat($0) }
+            let height = args.firstIndex(of: "--height").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil }.map { CGFloat($0) }
+            Snapshot.runCLISnapshot(outputPath: path, view: view, width: width, height: height)
         }
     }
 
@@ -169,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var i = 0
         while i < args.count {
             let arg = args[i]
-            if arg == "--lang" || arg == "-AppleLanguage" || arg == "-AppleLanguages" || arg == "--view" {
+            if arg == "--lang" || arg == "-AppleLanguage" || arg == "-AppleLanguages" || arg == "--view" || arg == "--width" || arg == "--height" {
                 i += 2
                 continue
             }

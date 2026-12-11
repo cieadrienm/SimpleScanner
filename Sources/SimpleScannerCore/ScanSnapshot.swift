@@ -48,11 +48,11 @@ public struct ScanSnapshot: Codable, Sendable {
             self.mac = mac
             self.vendor = vendor
             self.vendorStatus = vendorStatus
-            self.rttMs = rttMs
+            self.rttMs = rttMs.flatMap { ($0.isFinite && $0 >= 0) ? $0 : nil }
             self.ttl = ttl
             self.netbiosName = netbiosName
             self.workgroup = workgroup
-            self.openPorts = openPorts
+            self.openPorts = Array(Set(openPorts.filter { (1...65535).contains($0) })).sorted()
             self.serviceTitle = serviceTitle
             self.model = model
             self.bonjourName = bonjourName
@@ -90,11 +90,13 @@ public struct ScanSnapshot: Codable, Sendable {
             self.mac = try c.decodeIfPresent(String.self, forKey: .mac)
             self.vendor = try c.decodeIfPresent(String.self, forKey: .vendor)
             self.vendorStatus = try c.decodeIfPresent(VendorStatus.self, forKey: .vendorStatus)
-            self.rttMs = try c.decodeIfPresent(Double.self, forKey: .rttMs)
+            let rawRtt = try c.decodeIfPresent(Double.self, forKey: .rttMs)
+            self.rttMs = rawRtt.flatMap { ($0.isFinite && $0 >= 0) ? $0 : nil }
             self.ttl = try c.decodeIfPresent(Int.self, forKey: .ttl)
             self.netbiosName = try c.decodeIfPresent(String.self, forKey: .netbiosName)
             self.workgroup = try c.decodeIfPresent(String.self, forKey: .workgroup)
-            self.openPorts = try c.decodeIfPresent([Int].self, forKey: .openPorts) ?? []
+            let rawPorts = try c.decodeIfPresent([Int].self, forKey: .openPorts) ?? []
+            self.openPorts = Array(Set(rawPorts.filter { (1...65535).contains($0) })).sorted()
             self.serviceTitle = try c.decodeIfPresent(String.self, forKey: .serviceTitle)
             self.model = try c.decodeIfPresent(String.self, forKey: .model)
             self.bonjourName = try c.decodeIfPresent(String.self, forKey: .bonjourName)
@@ -121,6 +123,7 @@ public enum SnapshotIO {
 
     public static func defaultFileName(now: Date = Date()) -> String {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
         return "SimpleScanner-\(formatter.string(from: now)).\(ScanSnapshot.fileExtension)"
     }

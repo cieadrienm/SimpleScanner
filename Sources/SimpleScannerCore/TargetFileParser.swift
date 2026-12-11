@@ -42,12 +42,19 @@ public enum TargetFileParser {
         var invalid: [InvalidLine] = []
         var parsedTokenCount = 0
 
-        outer: for (idx, rawLine) in text.split(whereSeparator: \.isNewline).enumerated() {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        outer: for (idx, rawLine) in normalized.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             let tokens = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             for token in tokens where !token.isEmpty {
                 if let ipInt = IPv4.uint32(from: token) {
+                    if !seen.contains(ipInt) && seen.count >= maxAddresses {
+                        invalid.append(InvalidLine(lineNumber: idx + 1, content: token))
+                        break outer
+                    }
                     seen.insert(ipInt)
                     parsedTokenCount += 1
                 } else if let range = ScanRange.parse(token) {
@@ -63,7 +70,7 @@ public enum TargetFileParser {
                     invalid.append(InvalidLine(lineNumber: idx + 1, content: token))
                 }
             }
-            if seen.count > maxAddresses { break outer }
+            if seen.count >= maxAddresses { break outer }
         }
 
         let targets = seen.sorted().map(IPv4.string(from:))

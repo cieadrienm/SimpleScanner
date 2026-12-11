@@ -90,6 +90,11 @@ enum Format {
     }
 
     static func count(_ n: Int, _ singular: String, _ plural: String? = nil) -> String {
-        "\(n) " + (n > 1 ? (plural ?? singular + "s") : singular)
+        let usePlural = Localization.isEnglish ? (n != 1) : (n > 1)
+        return "\(n) " + (usePlural ? (plural ?? singular + "s") : singular)
+    }
+
+    static func percent(_ pct: Int) -> String {
+        Localization.isEnglish ? "\(pct)%" : "\(pct)\u{00A0}%"
     }
 }

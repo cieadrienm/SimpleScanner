@@ -8,16 +8,65 @@ public enum DNSResolver {
     /// raced against a timeout. `getnameinfo` cannot be cancelled, so a slow lookup finishes on its own
     /// and its result is discarded.
     public static func reverseLookup(_ ip: String, timeout: Duration = .seconds(1)) async -> String? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-            let state = ResumeOnce()
-            Task {
-                let result = await rawLookup(ip)
-                state.fire { continuation.resume(returning: result) }
+        guard !Task.isCancelled else { return nil }
+        let state = ResumeOnce()
+        final class TaskBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var sleepTask: Task<Void, Never>?
+            private var cancelAction: (@Sendable () -> Void)?
+
+            func setCancelAction(_ action: @escaping @Sendable () -> Void) {
+                lock.withLock { cancelAction = action }
             }
-            Task {
-                try? await Task.sleep(for: timeout)
-                state.fire { continuation.resume(returning: nil) }
+
+            func setSleepTask(_ task: Task<Void, Never>) {
+                lock.withLock { sleepTask = task }
             }
+
+            func finishAndCancelSleep() {
+                let t: Task<Void, Never>? = lock.withLock {
+                    let current = sleepTask
+                    sleepTask = nil
+                    cancelAction = nil
+                    return current
+                }
+                t?.cancel()
+            }
+
+            func cancel() {
+                let pair: (Task<Void, Never>?, (@Sendable () -> Void)?) = lock.withLock {
+                    let out = (sleepTask, cancelAction)
+                    sleepTask = nil
+                    cancelAction = nil
+                    return out
+                }
+                pair.0?.cancel()
+                pair.1?()
+            }
+        }
+        let box = TaskBox()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
+                box.setCancelAction { state.fire { continuation.resume(returning: nil) } }
+
+                if Task.isCancelled {
+                    box.cancel()
+                    return
+                }
+
+                Task {
+                    let result = await rawLookup(ip)
+                    box.finishAndCancelSleep()
+                    state.fire { continuation.resume(returning: result) }
+                }
+                let sleepTask = Task {
+                    try? await Task.sleep(for: timeout)
+                    state.fire { continuation.resume(returning: nil) }
+                }
+                box.setSleepTask(sleepTask)
+            }
+        } onCancel: {
+            box.cancel()
         }
     }
 

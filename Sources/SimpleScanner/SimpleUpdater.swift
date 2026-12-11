@@ -303,20 +303,29 @@ final class SimpleUpdater {
         }
     }
 
-    /// Compares semantic versions (`1.1.0` > `1.0.0`), falling back to `candidateBuild > currentBuild` when versions match.
+    /// Compares semantic versions (`1.1.0` > `1.0.0`, `1.0.0` > `1.0.0-beta.1`), falling back to `candidateBuild > currentBuild` when versions match.
     static func isNewerVersion(
         _ candidate: String,
         candidateBuild: Int? = nil,
         than current: String,
         currentBuild: Int? = nil
     ) -> Bool {
-        let lhs = parseVersionComponents(candidate)
-        let rhs = parseVersionComponents(current)
-        let count = max(lhs.count, rhs.count)
+        let lhs = parseVersion(candidate)
+        let rhs = parseVersion(current)
+        let count = max(lhs.core.count, rhs.core.count)
         for i in 0..<count {
-            let l = i < lhs.count ? lhs[i] : 0
-            let r = i < rhs.count ? rhs[i] : 0
+            let l = i < lhs.core.count ? lhs.core[i] : 0
+            let r = i < rhs.core.count ? rhs.core[i] : 0
             if l != r { return l > r }
+        }
+        // Pre-release handling per SemVer 2.0.0: stable (nil) > pre-release (non-nil)
+        switch (lhs.preRelease, rhs.preRelease) {
+        case (nil, .some): return true
+        case (.some, nil): return false
+        case let (lPre?, rPre?) where lPre != rPre:
+            return lPre.localizedStandardCompare(rPre) == .orderedDescending
+        default:
+            break
         }
         if let candidateBuild, let currentBuild {
             return candidateBuild > currentBuild
@@ -332,13 +341,16 @@ final class SimpleUpdater {
         return trimmed
     }
 
-    private static func parseVersionComponents(_ version: String) -> [Int] {
+    private static func parseVersion(_ version: String) -> (core: [Int], preRelease: String?) {
         let clean = normalizeVersionString(version)
-        let core = clean.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? clean
-        return core.split(separator: ".").map { part in
+        let parts = clean.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        let coreStr = parts.first.map(String.init) ?? clean
+        let pre = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let core = coreStr.split(separator: ".").map { part in
             let digits = part.prefix { $0.isNumber }
             return Int(digits) ?? 0
         }
+        return (core, (pre?.isEmpty == false) ? pre : nil)
     }
 
     // MARK: - JSON Parsing
@@ -556,19 +568,40 @@ final class SimpleUpdater {
         return (process.terminationStatus, stdout, stderr)
     }
 
-    private static func spawnRelaunchHelper(newAppPath: String, destinationAppPath: String, tempDir: String) throws {
-        let script = """
-        sleep 0.6
-        rm -rf "$DEST"
-        ditto "$NEW_APP" "$DEST"
-        xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+    static func makeSwapScript() -> String {
+        """
+        set -eu
+        i=0
+        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 50 ]; do
+            sleep 0.2
+            i=$((i + 1))
+        done
+        STAGED="${DEST}.new"
+        BACKUP="${DEST}.bak"
+        rm -rf "$STAGED" "$BACKUP"
+        ditto "$NEW_APP" "$STAGED"
+        xattr -dr com.apple.quarantine "$STAGED" 2>/dev/null || true
+        if [ -e "$DEST" ]; then
+            mv "$DEST" "$BACKUP"
+        fi
+        if mv "$STAGED" "$DEST"; then
+            rm -rf "$BACKUP" 2>/dev/null || true
+        else
+            if [ -e "$BACKUP" ]; then mv "$BACKUP" "$DEST" 2>/dev/null || true; fi
+            rm -rf "$STAGED" "$TEMP_DIR" 2>/dev/null || true
+            exit 1
+        fi
         open "$DEST"
         rm -rf "$TEMP_DIR" 2>/dev/null || true
         """
+    }
+
+    private static func spawnRelaunchHelper(newAppPath: String, destinationAppPath: String, tempDir: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script]
+        process.arguments = ["-c", makeSwapScript()]
         var env = ProcessInfo.processInfo.environment
+        env["PID"] = "\(ProcessInfo.processInfo.processIdentifier)"
         env["NEW_APP"] = newAppPath
         env["DEST"] = destinationAppPath
         env["TEMP_DIR"] = tempDir

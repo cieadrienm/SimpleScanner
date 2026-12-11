@@ -167,4 +167,36 @@ final class SnapshotTests: XCTestCase {
         // Date pattern yyyy-MM-dd-HHmm should produce 15 chars between hyphens
         XCTAssertGreaterThan(name.count, 20)
     }
+
+    func testDecodeSanitizesOutOfRangePortsAndNegativeRTTAndEncodeSanitizesNonFiniteRTT() throws {
+        let raw = """
+        {
+          "version" : 1,
+          "createdAt" : "2026-04-26T10:00:00Z",
+          "rangeInput" : "10.0.0.0/24",
+          "hosts" : [
+            {
+              "ip" : "10.0.0.1",
+              "hostname" : "router",
+              "mac" : null,
+              "vendor" : null,
+              "rttMs" : -4.5,
+              "openPorts" : [-5, 0, 443, 80, 80, 70000],
+              "serviceTitle" : null
+            }
+          ],
+          "labels" : {}
+        }
+        """.data(using: .utf8)!
+        let decoded = try SnapshotIO.decode(raw)
+        XCTAssertEqual(decoded.hosts[0].openPorts, [80, 443])
+        XCTAssertNil(decoded.hosts[0].rttMs)
+
+        // Encoding a HostRecord constructed from a Host with NaN RTT must not throw
+        let hostWithNaN = Host(ip: "10.0.0.2", rttMs: .nan, status: .alive)
+        let snap = ScanSnapshot(createdAt: Date(timeIntervalSince1970: 0), rangeInput: "10.0.0.0/30", hosts: [ScanSnapshot.HostRecord(hostWithNaN)], labels: [:])
+        let encoded = try SnapshotIO.encode(snap)
+        let roundtripped = try SnapshotIO.decode(encoded)
+        XCTAssertNil(roundtripped.hosts[0].rttMs)
+    }
 }
