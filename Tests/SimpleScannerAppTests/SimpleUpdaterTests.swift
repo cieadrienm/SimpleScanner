@@ -181,4 +181,19 @@ final class SimpleUpdaterTests: XCTestCase {
         XCTAssertTrue(script.contains("ditto \"$NEW_APP\" \"$STAGED\""))
         XCTAssertTrue(script.contains("mv \"$BACKUP\" \"$DEST\""))
     }
+
+    func testRunProcessDrainsLargeDualPipesWithoutDeadlockAndHandlesInvalidBinary() {
+        // Writing >128 KB to BOTH stdout and stderr would deadlock if waitUntilExit() ran before concurrent pipe drain.
+        let res = SimpleUpdater.runProcess(
+            "/bin/sh",
+            arguments: ["-c", "head -c 131072 /dev/zero | tr '\\0' 'A'; head -c 131072 /dev/zero | tr '\\0' 'B' >&2"]
+        )
+        XCTAssertEqual(res.exitCode, 0)
+        XCTAssertEqual(res.stdout.utf8.count, 131072)
+        XCTAssertEqual(res.stderr.utf8.count, 131072)
+
+        let missing = SimpleUpdater.runProcess("/nonexistent/simplescanner-test-binary", arguments: [])
+        XCTAssertEqual(missing.exitCode, -1)
+        XCTAssertFalse(missing.stderr.isEmpty)
+    }
 }

@@ -549,7 +549,7 @@ final class SimpleUpdater {
         return nil
     }
 
-    nonisolated private static func runProcess(_ executable: String, arguments: [String]) -> (exitCode: Int32, stdout: String, stderr: String) {
+    nonisolated internal static func runProcess(_ executable: String, arguments: [String]) -> (exitCode: Int32, stdout: String, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -559,12 +559,28 @@ final class SimpleUpdater {
         process.standardError = errPipe
         do {
             try process.run()
-            process.waitUntilExit()
         } catch {
             return (-1, "", error.localizedDescription)
         }
-        let stdout = String(decoding: outPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let stderr = String(decoding: errPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        // Drain stdout and stderr concurrently BEFORE waitUntilExit() to prevent 64 KB pipe buffer deadlocks.
+        final class DataBox: @unchecked Sendable { var data = Data() }
+        let outBox = DataBox()
+        let errBox = DataBox()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            outBox.data = outPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            errBox.data = errPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
+        group.wait()
+        process.waitUntilExit()
+        let stdout = String(decoding: outBox.data, as: UTF8.self)
+        let stderr = String(decoding: errBox.data, as: UTF8.self)
         return (process.terminationStatus, stdout, stderr)
     }
 

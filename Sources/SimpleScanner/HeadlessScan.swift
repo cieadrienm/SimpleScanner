@@ -5,6 +5,68 @@ import SimpleScannerCore
 /// `SimpleScanner --scan <plage> [--input fichier] [--profile rapide|standard|approfondi] [--ports 22,80,8000-8100]
 ///  [--banners] [--format csv|json|txt|ip-port] [--output chemin] [--quiet]`: the engine without the window.
 enum HeadlessScan {
+    /// Returns true if top-level CLI help (`--help` or `-h`) is requested.
+    static func isHelpRequested(_ arguments: [String]) -> Bool {
+        arguments.contains("--help") || arguments.contains("-h")
+    }
+
+    /// Full bilingual CLI help text printed by `SimpleScanner --help` / `-h`.
+    static var cliHelpText: String {
+        L("""
+        \(AppVersion.current.cliLine)
+        Scanner réseau natif macOS (cie Adrien M)
+
+        Utilisation\u{00A0}:
+          SimpleScanner [fichier.simplescan]            Ouvrir la fenêtre (ou un scan enregistré)
+          SimpleScanner --scan <plage> [options]        Scanner en ligne de commande
+          SimpleScanner --scan --input <fichier> [opt]  Scanner une liste de cibles
+          SimpleScanner --snapshot <out.png> [options]  Capturer un rendu hors-écran (--view, --width, --height)
+          SimpleScanner --self-test                     Exécuter l'auto-test hors-interface
+          SimpleScanner --lang <fr|en>                  Forcer la langue de l'interface
+          SimpleScanner --version, -v                   Afficher la version et quitter
+          SimpleScanner --help, -h                      Afficher cette aide et quitter
+
+        Options de --scan\u{00A0}:
+          --profile <quick|standard|deep>    Profondeur du scan (défaut\u{00A0}: standard)
+          --ports <liste>                    Ports à analyser, p. ex. 22,80,8000-8100
+          --banners                          Lire les titres HTTP et bannières SSH
+          --format <json|csv|txt|ip-port>    Format de sortie (défaut\u{00A0}: json)
+          --output <chemin>                  Écrire dans un fichier plutôt que sur stdout
+          --quiet                            Pas de progression sur stderr
+
+        Codes de sortie\u{00A0}: 0 succès · 1 argument invalide · 2 erreur d'exécution
+        """, """
+        \(AppVersion.current.cliLine)
+        Native macOS network scanner (cie Adrien M)
+
+        Usage:
+          SimpleScanner [file.simplescan]               Launch window (or open a saved scan)
+          SimpleScanner --scan <range> [options]        Run a headless network scan
+          SimpleScanner --scan --input <file> [options] Scan a target list file
+          SimpleScanner --snapshot <out.png> [options]  Render offscreen PNG (--view, --width, --height)
+          SimpleScanner --self-test                     Run the headless self-test
+          SimpleScanner --lang <fr|en>                  Force UI/CLI language
+          SimpleScanner --version, -v                   Print version and exit
+          SimpleScanner --help, -h                      Show this help and exit
+
+        Options for --scan:
+          --profile <quick|standard|deep>    Scan depth (default: standard)
+          --ports <list>                     Ports to probe, e.g. 22,80,8000-8100
+          --banners                          Fetch HTTP titles and SSH banners
+          --format <json|csv|txt|ip-port>    Output format (default: json)
+          --output <path>                    Write to a file instead of stdout
+          --quiet                            No progress on stderr
+
+        Exit codes: 0 success · 1 invalid argument · 2 runtime error
+        """)
+    }
+
+    static func runHelpIfRequested(arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
+        guard isHelpRequested(arguments) else { return }
+        print(cliHelpText)
+        exit(0)
+    }
+
     static var usage: String {
         L("""
         SimpleScanner --scan <plage> [options]

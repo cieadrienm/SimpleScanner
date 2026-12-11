@@ -525,8 +525,9 @@ struct UpdateSheet: View {
                     Text(L("Mises à jour de SimpleScanner", "SimpleScanner Updates"))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.text.swiftUI)
-                    Text(L("Version installée : \(AppVersion.current.shortLabel)", "Installed version: \(AppVersion.current.shortLabel)"))
+                    Text(L("Version installée\u{00A0}: \(AppVersion.current.shortLabel)", "Installed version: \(AppVersion.current.shortLabel)"))
                         .font(.system(size: 11.5, design: .monospaced))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.textDim.swiftUI)
                 }
                 Spacer()
@@ -613,12 +614,14 @@ struct UpdateSheet: View {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.accent.swiftUI)
-                    Text(L("Nouvelle version disponible : v\(rel.version)", "New version available: v\(rel.version)"))
+                    Text(L("Nouvelle version disponible\u{00A0}: v\(rel.version)", "New version available: v\(rel.version)"))
                         .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.text.swiftUI)
                     if let build = rel.build {
                         Text("(\(build))")
                             .font(.system(size: 11, design: .monospaced))
+                            .monospacedDigit()
                             .foregroundStyle(Theme.textFaint.swiftUI)
                     }
                 }
@@ -690,32 +693,40 @@ struct UpdateSheet: View {
         case .updateAvailable(let rel):
             Button(L("Plus tard", "Later"), action: close)
                 .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(L("Plus tard", "Later"))
             TextButton(title: L("Mettre à jour et relancer", "Update & Relaunch"), symbol: "arrow.down.circle.fill", prominent: true) {
                 model.updater.downloadAndInstall(rel)
             }
             .keyboardShortcut(.defaultAction)
+            .accessibilityLabel(L("Mettre à jour vers v\(rel.version) et relancer", "Update to v\(rel.version) and relaunch"))
 
         case .downloading, .installing:
             Button(L("Fermer", "Close"), action: close)
                 .disabled(true)
+                .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update sheet"))
 
         case .failed:
             Button(L("Fermer", "Close"), action: close)
                 .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update sheet"))
             TextButton(title: L("Réessayer", "Retry"), symbol: "arrow.clockwise", prominent: true) {
                 model.updater.checkForUpdates(silent: false)
             }
+            .accessibilityLabel(L("Réessayer la vérification des mises à jour", "Retry update check"))
 
         case .idle, .upToDate:
             TextButton(title: L("Vérifier à nouveau", "Check Again"), symbol: "arrow.triangle.2.circlepath", compact: true) {
                 model.updater.checkForUpdates(silent: false)
             }
+            .accessibilityLabel(L("Vérifier les mises à jour à nouveau", "Check for updates again"))
             Button(L("OK", "OK"), action: close)
                 .keyboardShortcut(.defaultAction)
+                .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update sheet"))
 
         case .checking:
             Button(L("Fermer", "Close"), action: close)
                 .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update sheet"))
         }
     }
 }

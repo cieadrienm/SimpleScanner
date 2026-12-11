@@ -201,6 +201,33 @@ final class ScanLifecycleTests: XCTestCase {
         let ver = AppVersion(version: "1.0.1", build: nil, buildDate: "2026-12-11 14:44")
         XCTAssertEqual(ver.buildDateLabel, "2026-12-11 14:44")
     }
+
+    func testCLIHelpFlagDetectionAndBilingualUsageText() {
+        let prev = Localization.current
+        defer { Localization.set(prev, persist: false) }
+
+        XCTAssertTrue(HeadlessScan.isHelpRequested(["--help"]))
+        XCTAssertTrue(HeadlessScan.isHelpRequested(["-h"]))
+        XCTAssertTrue(HeadlessScan.isHelpRequested(["--lang", "en", "--help"]))
+        XCTAssertFalse(HeadlessScan.isHelpRequested(["--scan", "10.0.0.1"]))
+        XCTAssertFalse(HeadlessScan.isHelpRequested([]))
+
+        Localization.set(.fr, persist: false)
+        let frHelp = HeadlessScan.cliHelpText
+        XCTAssertTrue(frHelp.contains("--scan"))
+        XCTAssertTrue(frHelp.contains("--snapshot"))
+        XCTAssertTrue(frHelp.contains("--self-test"))
+        XCTAssertTrue(frHelp.contains("--version"))
+        XCTAssertTrue(frHelp.contains("--help"))
+        XCTAssertTrue(frHelp.contains("cie Adrien M"))
+
+        Localization.set(.en, persist: false)
+        let enHelp = HeadlessScan.cliHelpText
+        XCTAssertTrue(enHelp.contains("Usage:"))
+        XCTAssertTrue(enHelp.contains("--scan"))
+        XCTAssertTrue(enHelp.contains("--help"))
+        XCTAssertTrue(enHelp.contains("cie Adrien M"))
+    }
 }
 
 private actor BannerGate {

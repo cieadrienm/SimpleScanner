@@ -145,6 +145,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = Localization.current
         AppVersion.runIfRequested()
         let args = Array(CommandLine.arguments.dropFirst())
+        if HeadlessScan.isHelpRequested(args) {
+            headless = true
+            HeadlessScan.runHelpIfRequested(arguments: args)
+        }
         if args.contains("--self-test") {
             headless = true
             SelfTest.runAndExit()
