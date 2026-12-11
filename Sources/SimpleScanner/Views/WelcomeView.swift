@@ -17,6 +17,7 @@ struct WelcomeView: View {
                     .contentTransition(.opacity)
                 Text(subtitle)
                     .font(.system(size: 12.5))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.textDim.swiftUI)
                     .multilineTextAlignment(.center)
                     .contentTransition(.numericText())

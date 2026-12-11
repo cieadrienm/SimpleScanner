@@ -72,6 +72,7 @@ struct HelpManualSheet: View {
         .frame(width: 780, height: 540)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+        .onExitCommand(perform: close)
     }
 
     private var sidebar: some View {

@@ -10,7 +10,11 @@ final class PingMonitor {
 
     private(set) var samples: [Double?] = []
     private(set) var trackedIP: String?
-    private var task: Task<Void, Never>?
+    @ObservationIgnored private nonisolated(unsafe) var task: Task<Void, Never>?
+
+    deinit {
+        task?.cancel()
+    }
 
     var lastRTT: Double? { samples.last.flatMap { $0 } }
     var avgRTT: Double? {

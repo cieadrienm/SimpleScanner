@@ -42,6 +42,8 @@ public enum BannerProbe {
 
     // MARK: - HTTP title
 
+    public static let maxHTTPBodyBytes = 64 * 1024
+
     public static func fetchHTTPTitle(
         _ ip: String,
         scheme: String = "http",
@@ -56,9 +58,21 @@ public enum BannerProbe {
 
         let session = httpSession
         do {
-            let (data, _) = try await session.data(for: request)
-            let body = String(data: data.prefix(64 * 1024), encoding: .utf8) ?? ""
-            return extractTitle(from: body)
+            let (bytes, _) = try await session.bytes(for: request)
+            var buffer = Data()
+            buffer.reserveCapacity(min(8192, maxHTTPBodyBytes))
+            for try await byte in bytes {
+                if Task.isCancelled { return nil }
+                buffer.append(byte)
+                if buffer.count >= maxHTTPBodyBytes { break }
+                // Early exit once </title> is seen so large pages finish immediately.
+                if byte == UInt8(ascii: ">"), buffer.count >= 8,
+                   let tail = String(data: buffer.suffix(8), encoding: .ascii),
+                   tail.lowercased() == "</title>" {
+                    break
+                }
+            }
+            return extractTitle(from: buffer)
         } catch {
             return nil
         }
@@ -74,20 +88,49 @@ public enum BannerProbe {
         return URLSession(configuration: config, delegate: TrustAllDelegate.shared, delegateQueue: nil)
     }()
 
+    /// Extracts and sanitizes `<title>...</title>` from raw HTTP response bytes (UTF-8 with ISO-8859-1 fallback).
+    public static func extractTitle(from data: Data) -> String? {
+        let slice = data.prefix(maxHTTPBodyBytes)
+        let html = String(data: slice, encoding: .utf8) ?? String(data: slice, encoding: .isoLatin1) ?? ""
+        return extractTitle(from: html)
+    }
+
+    /// Strips ASCII control characters, collapses whitespace runs, trims, and caps length for UI/export safety.
+    public static func sanitizeBanner(_ raw: String, maxLength: Int = 160) -> String? {
+        var cleaned = ""
+        cleaned.reserveCapacity(min(raw.count, maxLength))
+        var pendingSpace = false
+        for scalar in raw.unicodeScalars {
+            let v = scalar.value
+            if v == 0x09 || v == 0x0A || v == 0x0D || v == 0x20 || v == 0xA0 {
+                if !cleaned.isEmpty { pendingSpace = true }
+                continue
+            }
+            if v < 0x20 || v == 0x7F { continue }
+            if pendingSpace {
+                cleaned.append(" ")
+                pendingSpace = false
+            }
+            cleaned.unicodeScalars.append(scalar)
+            if cleaned.count >= maxLength { break }
+        }
+        let trimmed = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     private static func extractTitle(from html: String) -> String? {
         guard let match = html.firstMatch(of: #/<title[^>]*>([\s\S]*?)<\/title>/#.ignoresCase()) else {
             return nil
         }
-        let raw = String(match.1)
-        let trimmed = raw
+        let decoded = String(match.1)
             .replacingOccurrences(of: "&amp;", with: "&")
             .replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&apos;", with: "'")
             .replacingOccurrences(of: "&nbsp;", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        return sanitizeBanner(decoded)
     }
 
     // MARK: - SSH banner
@@ -114,7 +157,7 @@ public enum BannerProbe {
                     case .ready:
                         connection.receive(minimumIncompleteLength: 1, maximumLength: 256) { data, _, _, _ in
                             guard let data, !data.isEmpty,
-                                  let line = String(data: data, encoding: .utf8) else {
+                                  let line = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
                                 state.finish(nil)
                                 return
                             }
@@ -122,7 +165,7 @@ public enum BannerProbe {
                                 .split(whereSeparator: { $0 == "\n" || $0 == "\r" })
                                 .first
                                 .map(String.init)
-                            state.finish(firstLine?.trimmingCharacters(in: .whitespacesAndNewlines))
+                            state.finish(firstLine.flatMap { sanitizeBanner($0) })
                         }
                     case .failed, .cancelled:
                         state.finish(nil)

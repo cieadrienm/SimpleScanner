@@ -45,11 +45,13 @@ struct ExportSheet: View {
         .frame(width: 440)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+        .onExitCommand { model.showExport = false }
     }
 
     private func scopeButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 11, weight: selected ? .semibold : .medium))
+                .monospacedDigit()
                 .foregroundStyle(selected ? Theme.background.swiftUI : Theme.textDim.swiftUI)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(RoundedRectangle(cornerRadius: 5).fill(selected ? Theme.accent.swiftUI : Color.white.opacity(0.05)))
@@ -90,7 +92,10 @@ struct PortScanSheet: View {
             if let error {
                 Text(error).font(.system(size: 11)).foregroundStyle(Theme.danger.swiftUI)
             } else if let ports = PortScanner.parsePorts(model.portsInput) {
-                Text(L("\(Format.count(ports.count, "port")) par appareil", "\(Format.count(ports.count, "port")) per device")).font(.system(size: 11)).foregroundStyle(Theme.textFaint.swiftUI)
+                Text(L("\(Format.count(ports.count, "port")) par appareil", "\(Format.count(ports.count, "port")) per device"))
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textFaint.swiftUI)
             }
             Toggle(isOn: $model.fetchBanners) {
                 Text(L("Lire les titres HTTP et bannières SSH", "Read HTTP titles and SSH banners")).font(.system(size: 11.5)).foregroundStyle(Theme.text.swiftUI)
@@ -100,7 +105,7 @@ struct PortScanSheet: View {
                 Button(L("Annuler", "Cancel")) { model.showPortScan = false }.keyboardShortcut(.cancelAction)
                 Spacer()
                 TextButton(title: L("Lancer l'analyse", "Start Scan"), symbol: "scope", prominent: true, disabled: count == 0) {
-                    if !model.startPortScan() { error = L("Liste invalide. Exemple : 22, 80, 443, 8000-8100", "Invalid list. Example: 22, 80, 443, 8000-8100") }
+                    if !model.startPortScan() { error = L("Liste invalide. Exemple\u{00A0}: 22, 80, 443, 8000-8100", "Invalid list. Example: 22, 80, 443, 8000-8100") }
                 }
                 .keyboardShortcut(.defaultAction)
             }
@@ -109,6 +114,7 @@ struct PortScanSheet: View {
         .frame(width: 420)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+        .onExitCommand { model.showPortScan = false }
     }
 }
 
@@ -249,6 +255,7 @@ struct ShortcutsSheet: View {
         .padding(22)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+        .onExitCommand(perform: close)
     }
 }
 
@@ -443,6 +450,7 @@ struct AboutSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+        .onExitCommand(perform: close)
     }
 
     private func featureCard(_ item: Feature) -> some View {
@@ -477,18 +485,20 @@ struct AboutSheet: View {
         } label: {
             Text(copiedVersion ? L("copié", "copied") : AppVersion.current.shortLabel)
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
                 .foregroundStyle(Theme.background.swiftUI)
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(Capsule().fill(Theme.accent.swiftUI))
         }
         .buttonStyle(.plain)
         .help(L("Copier la version", "Copy version"))
+        .accessibilityLabel(L("Copier la version \(AppVersion.current.shortLabel)", "Copy version \(AppVersion.current.shortLabel)"))
     }
 
     private func pill(icon: String, text: String, tint: NSColor) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: 9, weight: .semibold))
-            Text(text).font(.system(size: 10, weight: .medium))
+            Text(text).font(.system(size: 10, weight: .medium)).monospacedDigit()
         }
         .foregroundStyle(tint.swiftUI)
         .padding(.horizontal, 7).padding(.vertical, 3)
@@ -546,6 +556,7 @@ struct UpdateSheet: View {
         .frame(width: 480)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
+        .onExitCommand { if !isWorking { close() } }
     }
 
     private var isWorking: Bool {
@@ -637,6 +648,7 @@ struct UpdateSheet: View {
                     Spacer()
                     Text(Format.percent(Int((progress * 100).rounded())))
                         .font(.system(size: 11, design: .monospaced))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.textDim.swiftUI)
                 }
                 ProgressView(value: min(max(progress, 0), 1))

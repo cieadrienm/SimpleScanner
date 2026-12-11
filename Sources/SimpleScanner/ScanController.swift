@@ -53,6 +53,8 @@ final class ScanController {
     }
     var selection: Set<Host.ID> = []
     var sortOrder: [KeyPathComparator<Host>] = [KeyPathComparator(\Host.ipNumeric, order: .forward)]
+    /// When set, `filteredHosts` sorts by the displayed title (user label ?? displayName) before IP tie-breaker.
+    var sortByTitleOrder: SortOrder? = nil
     var labels: [String: String] = [:]   // anchor → label (anchor = MAC ?? IP)
     var savedRanges: [SavedRange] = []
     var showDeadHosts: Bool = false
@@ -103,7 +105,7 @@ final class ScanController {
     private(set) var diff: SnapshotDiff?
     private(set) var snapshotURL: URL?
     private var diffBaseline: ScanSnapshot?
-    private var portScanTask: Task<Void, Never>?
+    @ObservationIgnored private nonisolated(unsafe) var portScanTask: Task<Void, Never>?
 
     init(operations: Operations = Operations(), persistEnabled: Bool = true) {
         self.operations = operations
@@ -116,11 +118,18 @@ final class ScanController {
         }
     }
 
+    deinit {
+        scanTask?.cancel()
+        portScanTask?.cancel()
+        elapsedTimer?.invalidate()
+        rescanTimer?.invalidate()
+    }
+
     private var indexByIP: [String: Int] = [:]
-    private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private nonisolated(unsafe) var scanTask: Task<Void, Never>?
     private var startDate: Date?
-    private var elapsedTimer: Timer?
-    private var rescanTimer: Timer?
+    @ObservationIgnored private nonisolated(unsafe) var elapsedTimer: Timer?
+    @ObservationIgnored private nonisolated(unsafe) var rescanTimer: Timer?
     private(set) var nextRescanAt: Date?
 
     var isScanning: Bool {
@@ -163,8 +172,30 @@ final class ScanController {
                     || (h.vendor?.lowercased().contains(q) ?? false)
                     || (h.model?.lowercased().contains(q) ?? false)
                     || (h.serviceTitle?.lowercased().contains(q) ?? false)
-                    || h.services.contains(where: { $0.lowercased().contains(q) })
+                    || h.services.contains(where: {
+                        $0.lowercased().contains(q) || MDNSDiscovery.displayService($0).lowercased().contains(q)
+                    })
                     || (label(for: h)?.lowercased().contains(q) ?? false)
+            }
+        }
+        if let titleOrder = sortByTitleOrder {
+            return rows.sorted { a, b in
+                let ta = title(for: a)
+                let tb = title(for: b)
+                switch (ta, tb) {
+                case let (la?, lb?):
+                    let cmp = la.localizedCaseInsensitiveCompare(lb)
+                    if cmp != .orderedSame {
+                        return titleOrder == .forward ? cmp == .orderedAscending : cmp == .orderedDescending
+                    }
+                    return a.ipNumeric < b.ipNumeric
+                case (_?, nil):
+                    return titleOrder == .forward
+                case (nil, _?):
+                    return titleOrder != .forward
+                case (nil, nil):
+                    return a.ipNumeric < b.ipNumeric
+                }
             }
         }
         return rows.sorted(using: sortOrder)

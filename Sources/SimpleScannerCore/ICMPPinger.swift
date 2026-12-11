@@ -11,6 +11,12 @@ public final class ICMPPinger: @unchecked Sendable {
         public let ttl: Int
     }
 
+    public struct ParsedReply: Sendable, Equatable {
+        public let sequence: UInt16
+        public let ttl: Int
+        public let sentAt: UInt64
+    }
+
     public struct SweepReport: Sendable {
         public var sent = 0
         /// Addresses the kernel refused outright (`EHOSTUNREACH`): a neighbour whose ARP probe failed
@@ -32,6 +38,7 @@ public final class ICMPPinger: @unchecked Sendable {
     private let fd: Int32
     private let ident: UInt16
     private let lock = NSLock()
+    private var isClosed = false
     private var nextSequence = UInt16.random(in: 0...UInt16.max)
     private var inFlight: [UInt16: Pending] = [:]
     private var listeners: [UUID: @Sendable (Reply) -> Void] = [:]
@@ -52,10 +59,29 @@ public final class ICMPPinger: @unchecked Sendable {
         let flags = fcntl(fd, F_GETFL)
         _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
         ident = UInt16(truncatingIfNeeded: getpid()) ^ UInt16.random(in: 0...0x0FFF)
-        let thread = Thread { [self] in receiveLoop() }
+        let thread = Thread { [weak self] in self?.receiveLoop() }
         thread.name = "simplescanner.icmp"
         thread.qualityOfService = .userInitiated
         thread.start()
+    }
+
+    deinit {
+        close()
+    }
+
+    /// Closes the underlying ICMP socket and wakes the receiver thread to exit cleanly.
+    public func close() {
+        let shouldClose: Bool = lock.withLock {
+            guard !isClosed else { return false }
+            isClosed = true
+            listeners.removeAll()
+            inFlight.removeAll()
+            replyCounts.removeAll()
+            return true
+        }
+        if shouldClose, fd >= 0 {
+            Darwin.close(fd)
+        }
     }
 
     // MARK: - Sweep
@@ -101,24 +127,101 @@ public final class ICMPPinger: @unchecked Sendable {
         return finish()
     }
 
-    /// One echo, one reply or nil after `timeout`.
+    /// One echo, one reply or nil after `timeout`. Returns immediately when the calling task is cancelled.
     public func ping(_ address: UInt32, timeout: Duration = .seconds(1)) async -> Reply? {
+        if Task.isCancelled { return nil }
         let owner = UUID()
         let once = ResumeOnce()
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Reply?, Never>) in
-            lock.withLock {
-                listeners[owner] = { reply in once.fire { continuation.resume(returning: reply) } }
-            }
-            Task {
-                let outcome = await self.send(to: address, owner: owner)
-                if outcome != .sent { once.fire { continuation.resume(returning: nil) } }
-                try? await Task.sleep(for: timeout)
-                once.fire { continuation.resume(returning: nil) }
-                self.lock.withLock {
-                    self.listeners.removeValue(forKey: owner)
-                    self.inFlight = self.inFlight.filter { $0.value.owner != owner }
+
+        final class PingState: @unchecked Sendable {
+            private let lock = NSLock()
+            var driverTask: Task<Void, Never>?
+            var continuation: CheckedContinuation<Reply?, Never>?
+            var cancelled = false
+
+            func attach(continuation: CheckedContinuation<Reply?, Never>, once: ResumeOnce) -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                if cancelled {
+                    once.fire { continuation.resume(returning: nil) }
+                    return false
                 }
+                self.continuation = continuation
+                return true
             }
+
+            func setTask(_ task: Task<Void, Never>) {
+                lock.lock()
+                let wasCancelled = cancelled
+                if !wasCancelled { driverTask = task }
+                lock.unlock()
+                if wasCancelled { task.cancel() }
+            }
+
+            func cancel(once: ResumeOnce) {
+                lock.lock()
+                cancelled = true
+                let task = driverTask
+                driverTask = nil
+                let cont = continuation
+                continuation = nil
+                lock.unlock()
+                task?.cancel()
+                if let cont { once.fire { cont.resume(returning: nil) } }
+            }
+
+            func finish(with reply: Reply?, once: ResumeOnce) {
+                lock.lock()
+                let task = driverTask
+                driverTask = nil
+                let cont = continuation
+                continuation = nil
+                lock.unlock()
+                task?.cancel()
+                if let cont { once.fire { cont.resume(returning: reply) } }
+            }
+        }
+
+        let state = PingState()
+        let cleanup: @Sendable () -> Void = { [weak self] in
+            self?.lock.withLock {
+                self?.listeners.removeValue(forKey: owner)
+                self?.inFlight = self?.inFlight.filter { $0.value.owner != owner } ?? [:]
+            }
+        }
+
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Reply?, Never>) in
+                guard state.attach(continuation: continuation, once: once) else {
+                    cleanup()
+                    return
+                }
+                lock.withLock {
+                    listeners[owner] = { reply in
+                        cleanup()
+                        state.finish(with: reply, once: once)
+                    }
+                }
+                let driver = Task { [weak self] in
+                    guard let self else {
+                        state.finish(with: nil, once: once)
+                        return
+                    }
+                    let outcome = await self.send(to: address, owner: owner)
+                    if outcome != .sent || Task.isCancelled {
+                        cleanup()
+                        state.finish(with: nil, once: once)
+                        return
+                    }
+                    try? await Task.sleep(for: timeout)
+                    cleanup()
+                    state.finish(with: nil, once: once)
+                }
+                state.setTask(driver)
+            }
+        } onCancel: {
+            cleanup()
+            state.cancel(once: once)
         }
     }
 
@@ -192,30 +295,48 @@ public final class ICMPPinger: @unchecked Sendable {
                 }
                 if count <= 0 { break }
                 let received = Self.now()
-                var offset = 0
-                var ttl = 64
-                if count >= 20, buffer[0] >> 4 == 4 {
-                    offset = Int(buffer[0] & 0x0f) * 4
-                    ttl = Int(buffer[8])
+                let parsed = buffer.withUnsafeBufferPointer { ptr in
+                    Self.parseEchoReply(UnsafeBufferPointer(start: ptr.baseAddress, count: count), expectedIdent: ident)
                 }
-                guard count >= offset + 16, buffer[offset] == 0 else { continue } // echo reply only
-                let replyIdent = UInt16(buffer[offset + 4]) << 8 | UInt16(buffer[offset + 5])
-                guard replyIdent == ident else { continue }
-                let sequence = UInt16(buffer[offset + 6]) << 8 | UInt16(buffer[offset + 7])
+                guard let parsed else { continue }
                 let source = UInt32(bigEndian: from.sin_addr.s_addr)
-                var sentAt: UInt64 = 0
-                for i in 0..<8 { sentAt = sentAt << 8 | UInt64(buffer[offset + 8 + i]) }
 
                 lock.lock()
-                guard let pending = inFlight[sequence], pending.address == source else { lock.unlock(); continue }
-                inFlight.removeValue(forKey: sequence)
+                guard let pending = inFlight[parsed.sequence], pending.address == source else { lock.unlock(); continue }
+                inFlight.removeValue(forKey: parsed.sequence)
                 let listener = listeners[pending.owner]
                 replyCounts[pending.owner, default: 0] += 1
                 lock.unlock()
-                let origin = (sentAt > 0 && sentAt <= received) ? sentAt : pending.sentAt
-                listener?(Reply(address: source, rttMs: Double(received &- origin) / 1_000_000, ttl: ttl))
+                let origin = (parsed.sentAt > 0 && parsed.sentAt <= received) ? parsed.sentAt : pending.sentAt
+                listener?(Reply(address: source, rttMs: Double(received &- origin) / 1_000_000, ttl: parsed.ttl))
             }
         }
+    }
+
+    /// Parses an ICMP Echo Reply datagram (with or without prepended IPv4 header) and strictly validates IPv4 IHL >= 5.
+    public static func parseEchoReply(_ bytes: [UInt8], expectedIdent: UInt16) -> ParsedReply? {
+        bytes.withUnsafeBufferPointer { parseEchoReply($0, expectedIdent: expectedIdent) }
+    }
+
+    private static func parseEchoReply(_ bytes: UnsafeBufferPointer<UInt8>, expectedIdent: UInt16) -> ParsedReply? {
+        let count = bytes.count
+        guard count >= 16 else { return nil }
+        var offset = 0
+        var ttl = 64
+        if (bytes[0] >> 4) == 4 {
+            guard count >= 20 else { return nil }
+            let ihl = Int(bytes[0] & 0x0f)
+            guard ihl >= 5 else { return nil }
+            offset = ihl * 4
+            ttl = Int(bytes[8])
+        }
+        guard count >= offset + 16, bytes[offset] == 0 else { return nil } // echo reply only
+        let replyIdent = UInt16(bytes[offset + 4]) << 8 | UInt16(bytes[offset + 5])
+        guard replyIdent == expectedIdent else { return nil }
+        let sequence = UInt16(bytes[offset + 6]) << 8 | UInt16(bytes[offset + 7])
+        var sentAt: UInt64 = 0
+        for i in 0..<8 { sentAt = sentAt << 8 | UInt64(bytes[offset + 8 + i]) }
+        return ParsedReply(sequence: sequence, ttl: ttl, sentAt: sentAt)
     }
 
     static func checksum(_ bytes: [UInt8]) -> UInt16 {

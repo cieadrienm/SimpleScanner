@@ -60,14 +60,14 @@ struct TopBar: View {
 
     private var networkMenu: some View {
         Menu {
-            ForEach(NetworkInterface.scannableInterfaces(), id: \.self) { iface in
+            ForEach(model.availableInterfaces, id: \.self) { iface in
                 Button {
                     model.useInterface(iface)
                 } label: {
                     Label("\(iface.name) · \(iface.cidr)  (\(iface.ipv4))", systemImage: iface.isVPN ? "lock.shield" : "wifi")
                 }
             }
-            if NetworkInterface.scannableInterfaces().isEmpty {
+            if model.availableInterfaces.isEmpty {
                 Text(L("Aucune interface réseau active", "No active network interface"))
             }
             Divider()
@@ -99,6 +99,7 @@ struct TopBar: View {
         .fixedSize()
         .disabled(model.scan.isScanning)
         .help(L("Choisir un réseau de ce Mac ou un favori", "Choose a network of this Mac or a favorite"))
+        .accessibilityLabel(L("Réseau", "Network"))
     }
 
     @ViewBuilder
@@ -107,12 +108,17 @@ struct TopBar: View {
             HStack(spacing: 6) {
                 Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Theme.accent.swiftUI)
                 Text(imported.url.lastPathComponent).font(.system(size: 11.5)).foregroundStyle(Theme.text.swiftUI).lineLimit(1)
-                Text("\(imported.targets.count)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.textDim.swiftUI)
+                Text("\(imported.targets.count)")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textDim.swiftUI)
                 Button { model.scan.clearImportedFile() } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.textDim.swiftUI)
                 }
                 .buttonStyle(.plain)
                 .disabled(model.scan.isScanning)
+                .help(L("Retirer la liste importée", "Clear imported list"))
+                .accessibilityLabel(L("Retirer la liste importée", "Clear imported list"))
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -205,7 +211,8 @@ struct TopBar: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(L("Outils : import, sous-réseau, ports, Wake-on-LAN, rescan", "Tools: import, subnet calculator, ports, Wake-on-LAN, auto-rescan"))
+        .help(L("Outils\u{00A0}: import, sous-réseau, ports, Wake-on-LAN, rescan", "Tools: import, subnet calculator, ports, Wake-on-LAN, auto-rescan"))
+        .accessibilityLabel(L("Outils", "Tools"))
         .popover(isPresented: $model.showSubnetCalculator, arrowEdge: .bottom) { SubnetCalculatorPopover(model: model) }
     }
 
@@ -226,6 +233,8 @@ struct TopBar: View {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.textDim.swiftUI)
                 }
                 .buttonStyle(.plain)
+                .help(L("Effacer la recherche (⎋)", "Clear search (⎋)"))
+                .accessibilityLabel(L("Effacer la recherche", "Clear search"))
                 .transition(.scale.combined(with: .opacity))
             }
         }
@@ -282,7 +291,11 @@ struct SubnetCalculatorPopover: View {
     private func row(_ key: String, _ value: String) -> some View {
         HStack(spacing: 8) {
             Text(key).font(.system(size: 11)).foregroundStyle(Theme.textDim.swiftUI).frame(width: 70, alignment: .leading)
-            Text(value).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Theme.text.swiftUI).textSelection(.enabled)
+            Text(value)
+                .font(.system(size: 11.5, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(Theme.text.swiftUI)
+                .textSelection(.enabled)
             Spacer(minLength: 0)
         }
     }

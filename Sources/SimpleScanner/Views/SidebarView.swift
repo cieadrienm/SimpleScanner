@@ -24,7 +24,7 @@ struct SidebarView: View {
     private var networks: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeader(L("Réseaux de ce Mac", "This Mac's Networks"))
-            let interfaces = NetworkInterface.scannableInterfaces()
+            let interfaces = model.availableInterfaces
             if interfaces.isEmpty {
                 Text(L("Aucune interface active", "No active interface")).font(.system(size: 11)).foregroundStyle(Theme.textFaint.swiftUI)
             }
@@ -40,6 +40,7 @@ struct SidebarView: View {
     private var favourites: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeader(L("Favoris", "Favorites")) {
+                let favHelp = model.scan.isCurrentRangeSaved ? L("Retirer la plage actuelle des favoris", "Remove current range from favorites") : L("Garder la plage actuelle", "Save current range")
                 Button {
                     model.scan.toggleSaveCurrentRange()
                 } label: {
@@ -48,7 +49,8 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(model.scan.rangeInput.isEmpty || model.scan.importedTargets != nil)
-                .help(model.scan.isCurrentRangeSaved ? L("Retirer la plage actuelle des favoris", "Remove current range from favorites") : L("Garder la plage actuelle", "Save current range"))
+                .help(favHelp)
+                .accessibilityLabel(favHelp)
             }
             if model.scan.savedRanges.isEmpty {
                 Text(L("Réseaux habituels enregistrés avec ☆ à côté de la plage.", "Saved networks marked with ☆ next to the range.")).font(.system(size: 11)).foregroundStyle(Theme.textFaint.swiftUI).fixedSize(horizontal: false, vertical: true)
@@ -72,11 +74,13 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeader(L("Services Bonjour", "Bonjour Services")) {
                 if model.scan.filterService != nil {
+                    let clearHelp = L("Ne plus filtrer par service", "Clear service filter")
                     Button { model.scan.filterService = nil } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.textDim.swiftUI)
                     }
                     .buttonStyle(.plain)
-                    .help(L("Ne plus filtrer par service", "Clear service filter"))
+                    .help(clearHelp)
+                    .accessibilityLabel(clearHelp)
                 }
             }
             let catalog = model.mdns.serviceCatalog
@@ -93,7 +97,11 @@ struct SidebarView: View {
                         Circle().fill(Theme.bonjour.swiftUI.opacity(active ? 1 : 0.5)).frame(width: 6, height: 6)
                         Text(shownType).font(.system(size: 11.5, weight: active ? .semibold : .regular)).foregroundStyle(active ? Theme.text.swiftUI : Theme.textDim.swiftUI).lineLimit(1)
                         Spacer()
-                        Text("\(entry.count)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.textFaint.swiftUI).contentTransition(.numericText())
+                        Text("\(entry.count)")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textFaint.swiftUI)
+                            .contentTransition(.numericText())
                     }
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 5).fill(active ? Theme.bonjour.swiftUI.opacity(0.14) : Color.clear))
@@ -101,6 +109,7 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("N'afficher que les appareils offrant \(shownType)", "Only show devices offering \(shownType)"))
+                .accessibilityLabel(L("\(shownType) (\(entry.count))", "\(shownType) (\(entry.count))"))
             }
             .animation(.easeOut(duration: 0.2), value: catalog.map(\.type))
         }
@@ -142,9 +151,17 @@ struct SidebarView: View {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(active ? Theme.accent.swiftUI : Theme.textDim.swiftUI).frame(width: 14)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 11.5, weight: active ? .semibold : .regular, design: mono ? .monospaced : .default)).foregroundStyle(active ? Theme.text.swiftUI : Theme.textDim.swiftUI).lineLimit(1)
+                    Text(title)
+                        .font(.system(size: 11.5, weight: active ? .semibold : .regular, design: mono ? .monospaced : .default))
+                        .monospacedDigit()
+                        .foregroundStyle(active ? Theme.text.swiftUI : Theme.textDim.swiftUI)
+                        .lineLimit(1)
                     if let subtitle {
-                        Text(subtitle).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.textFaint.swiftUI).lineLimit(1)
+                        Text(subtitle)
+                            .font(.system(size: 10, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textFaint.swiftUI)
+                            .lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -186,5 +203,6 @@ struct RenameRangeSheet: View {
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
         .onAppear { name = range.name ?? "" }
+        .onExitCommand { dismiss() }
     }
 }

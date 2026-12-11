@@ -103,4 +103,46 @@ final class LocalServiceTests: XCTestCase {
         let altOnly = BannerProbe.probePlan(for: [8080])
         XCTAssertEqual(altOnly, [BannerProbe.ProbeTarget(scheme: "http", port: 8080)])
     }
+
+    func testBannerProbeSanitizesControlsCollapsesWhitespaceAndDecodesLatin1() {
+        let utf8HTML = Data("<html><head><title>\n  Régie\t\t&amp;   Scène\u{07}\r\n</title></head></html>".utf8)
+        XCTAssertEqual(BannerProbe.extractTitle(from: utf8HTML), "Régie & Scène")
+
+        let latin1HTML = "<html><title>Caméra Régie</title></html>".data(using: .isoLatin1)!
+        XCTAssertEqual(BannerProbe.extractTitle(from: latin1HTML), "Caméra Régie")
+
+        XCTAssertEqual(BannerProbe.sanitizeBanner("SSH-2.0-OpenSSH_9.6\u{07}\u{00}\t  \r\n"), "SSH-2.0-OpenSSH_9.6")
+        XCTAssertNil(BannerProbe.sanitizeBanner("\u{00}\u{07}\t\r\n"))
+    }
+
+    func testBannerProbeHTTPTitleHandlesLargeStreamingBodyWithinCap() async throws {
+        let head = "<html><head><title>Stage Switch</title></head><body>"
+        let filler = String(repeating: "A", count: 256 * 1024)
+        let body = head + filler
+        let response = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        let service = try LocalTCPService(reply: Data(response.utf8), waitForRequest: true)
+        defer { service.stop() }
+        let port = try await service.start()
+        let title = await BannerProbe.fetchHTTPTitle("127.0.0.1", port: port)
+        XCTAssertEqual(title, "Stage Switch")
+    }
+
+    func testNetworkInterfaceParseDefaultGateway() {
+        let validOutput = """
+           route to: default
+        destination: default
+               mask: default
+            gateway: 192.168.1.254
+          interface: en0
+        """
+        XCTAssertEqual(NetworkInterface.parseDefaultGateway(validOutput), "192.168.1.254")
+
+        let linkGateway = """
+           route to: default
+            gateway: link#14
+          interface: utun3
+        """
+        XCTAssertNil(NetworkInterface.parseDefaultGateway(linkGateway))
+        XCTAssertNil(NetworkInterface.parseDefaultGateway(""))
+    }
 }

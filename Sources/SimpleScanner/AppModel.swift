@@ -77,6 +77,7 @@ final class AppModel {
 
     var sortKey: SortKey = .ip { didSet { applySort() } }
     var sortAscending = true { didSet { applySort() } }
+    private(set) var availableInterfaces: [NetworkInterfaceInfo] = []
 
     var defaultProfile: ScanProfile {
         didSet { defaults.set(defaultProfile.rawValue, forKey: "simplescanner.profile"); if !scan.isScanning { scan.profile = defaultProfile } }
@@ -92,8 +93,13 @@ final class AppModel {
     }
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var flashTask: Task<Void, Never>?
-    @ObservationIgnored private var bonjourSyncScheduled = false
+    @ObservationIgnored private nonisolated(unsafe) var flashTask: Task<Void, Never>?
+    @ObservationIgnored private nonisolated(unsafe) var bonjourSyncTask: Task<Void, Never>?
+
+    deinit {
+        flashTask?.cancel()
+        bonjourSyncTask?.cancel()
+    }
 
     init(scan: ScanController? = nil, defaults: UserDefaults = .standard, startServices: Bool = true) {
         let scan = scan ?? ScanController(persistEnabled: startServices)
@@ -109,12 +115,21 @@ final class AppModel {
         scan.profile = defaultProfile
         scan.rescanInterval = rescanInterval
         scan.showDeadHosts = showDeadHosts
+        availableInterfaces = NetworkInterface.scannableInterfaces()
         if startServices {
             scan.detectDefaultSubnetIfNeeded()
+            mdns.onNetworkChange = { [weak self] in self?.refreshInterfaces() }
             mdns.start()
             observeBonjour()
             updater.checkOnLaunchIfNeeded()
             Task.detached(priority: .utility) { _ = OUILookup.shared.isAvailable } // warm the vendor index off the main thread
+        }
+    }
+
+    func refreshInterfaces() {
+        let latest = NetworkInterface.scannableInterfaces()
+        if latest != availableInterfaces {
+            availableInterfaces = latest
         }
     }
 
@@ -127,7 +142,7 @@ final class AppModel {
 
     var currentInterface: NetworkInterfaceInfo? {
         let range = scan.rangeInput.trimmingCharacters(in: .whitespaces)
-        return NetworkInterface.scannableInterfaces().first { $0.cidr == range }
+        return availableInterfaces.first { $0.cidr == range }
     }
 
     var visibleHosts: [Host] { scan.filteredHosts }
@@ -194,12 +209,24 @@ final class AppModel {
     private func applySort() {
         let order: SortOrder = sortAscending ? .forward : .reverse
         switch sortKey {
-        case .ip: scan.sortOrder = [KeyPathComparator(\Host.ipNumeric, order: order)]
-        case .name: scan.sortOrder = [KeyPathComparator(\Host.sortName, order: order), KeyPathComparator(\Host.ipNumeric)]
-        case .vendor: scan.sortOrder = [KeyPathComparator(\Host.sortVendor, order: order), KeyPathComparator(\Host.ipNumeric)]
-        case .mac: scan.sortOrder = [KeyPathComparator(\Host.sortMAC, order: order), KeyPathComparator(\Host.ipNumeric)]
-        case .ports: scan.sortOrder = [KeyPathComparator(\Host.openPorts.count, order: order == .forward ? .reverse : .forward), KeyPathComparator(\Host.ipNumeric)]
-        case .latency: scan.sortOrder = [KeyPathComparator(\Host.sortLatency, order: order), KeyPathComparator(\Host.ipNumeric)]
+        case .ip:
+            scan.sortByTitleOrder = nil
+            scan.sortOrder = [KeyPathComparator(\Host.ipNumeric, order: order)]
+        case .name:
+            scan.sortByTitleOrder = order
+            scan.sortOrder = [KeyPathComparator(\Host.sortName, order: order), KeyPathComparator(\Host.ipNumeric)]
+        case .vendor:
+            scan.sortByTitleOrder = nil
+            scan.sortOrder = [KeyPathComparator(\Host.sortVendor, order: order), KeyPathComparator(\Host.ipNumeric)]
+        case .mac:
+            scan.sortByTitleOrder = nil
+            scan.sortOrder = [KeyPathComparator(\Host.sortMAC, order: order), KeyPathComparator(\Host.ipNumeric)]
+        case .ports:
+            scan.sortByTitleOrder = nil
+            scan.sortOrder = [KeyPathComparator(\Host.openPorts.count, order: order == .forward ? .reverse : .forward), KeyPathComparator(\Host.ipNumeric)]
+        case .latency:
+            scan.sortByTitleOrder = nil
+            scan.sortOrder = [KeyPathComparator(\Host.sortLatency, order: order), KeyPathComparator(\Host.ipNumeric)]
         }
     }
 
@@ -218,9 +245,19 @@ final class AppModel {
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.syncBonjour()
+                self.scheduleBonjourSync()
                 self.observeBonjour()
             }
+        }
+    }
+
+    private func scheduleBonjourSync() {
+        guard bonjourSyncTask == nil else { return }
+        bonjourSyncTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard let self, !Task.isCancelled else { return }
+            self.bonjourSyncTask = nil
+            self.syncBonjour()
         }
     }
 
@@ -419,12 +456,20 @@ final class AppModel {
         }
     }
 
+    private static let cachedDateFormatters: [AppLanguage: DateFormatter] = {
+        var map: [AppLanguage: DateFormatter] = [:]
+        for lang in AppLanguage.allCases {
+            let f = DateFormatter()
+            f.locale = lang.locale
+            f.dateStyle = .medium
+            f.timeStyle = .short
+            map[lang] = f
+        }
+        return map
+    }()
+
     static var dateFormatter: DateFormatter {
-        let f = DateFormatter()
-        f.locale = Localization.current.locale
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f
+        cachedDateFormatters[Localization.current] ?? cachedDateFormatters[.fr]!
     }
 }
 

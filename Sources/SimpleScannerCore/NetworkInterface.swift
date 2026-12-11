@@ -77,8 +77,19 @@ public enum NetworkInterface {
         Set(activeInterfaces().map(\.ipv4))
     }
 
-    /// The default IPv4 gateway, from `route -n get default` (a system binary, ~10 ms).
-    public static func defaultGateway() -> String? {
+    /// Parses the IPv4 `gateway:` line from macOS `route -n get default` output.
+    public static func parseDefaultGateway(_ output: String) -> String? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("gateway:") else { continue }
+            let value = trimmed.dropFirst("gateway:".count).trimmingCharacters(in: .whitespaces)
+            return IPv4.uint32(from: value) != nil ? value : nil
+        }
+        return nil
+    }
+
+    /// The default IPv4 gateway, from `route -n get default` (bounded by `timeout`, ~10 ms normally).
+    public static func defaultGateway(timeout: TimeInterval = 2.0) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/sbin/route")
         process.arguments = ["-n", "get", "default"]
@@ -86,15 +97,29 @@ public enum NetworkInterface {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
+
+        let lock = NSLock()
+        var finished = false
+        var timedOut = false
+        let deadline = DispatchWorkItem {
+            lock.lock()
+            let shouldKill = !finished
+            if shouldKill { timedOut = true }
+            lock.unlock()
+            if shouldKill, process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+            }
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + max(0.1, timeout), execute: deadline)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("gateway:") else { continue }
-            let value = trimmed.dropFirst("gateway:".count).trimmingCharacters(in: .whitespaces)
-            return IPv4.uint32(from: value) != nil ? value : nil
-        }
-        return nil
+        deadline.cancel()
+        lock.lock()
+        finished = true
+        let wasTimedOut = timedOut
+        lock.unlock()
+        guard !wasTimedOut, process.terminationStatus == 0 else { return nil }
+        return parseDefaultGateway(String(decoding: data, as: UTF8.self))
     }
 }
 

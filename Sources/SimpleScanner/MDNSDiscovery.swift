@@ -100,17 +100,25 @@ final class MDNSDiscovery {
     private(set) var servicesByIP: [String: Set<ServiceRecord>] = [:]
     /// `_device-info._tcp` instances carry no address; they are matched to hosts by name.
     private(set) var deviceInfoModels: [String: String] = [:]
-    private var browsers: [NWBrowser] = []
-    private var connections: [String: NWConnection] = [:]
+    @ObservationIgnored private nonisolated(unsafe) var browsers: [NWBrowser] = []
+    @ObservationIgnored private nonisolated(unsafe) var connections: [String: NWConnection] = [:]
     private var inventory = BonjourInventory()
-    private var monitor: NWPathMonitor?
+    @ObservationIgnored private nonisolated(unsafe) var monitor: NWPathMonitor?
     private var networkFingerprint: String?
     private var generation = UUID()
     private let resolveQueue = DispatchQueue(label: "simplescanner.mdns", attributes: .concurrent)
-    var isRunning: Bool { !browsers.isEmpty }
+    var onNetworkChange: (@MainActor () -> Void)?
+    private(set) var isRunning: Bool = false
+
+    deinit {
+        for browser in browsers { browser.cancel() }
+        for connection in connections.values { connection.cancel() }
+        monitor?.cancel()
+    }
 
     func start() {
         guard !isRunning else { return }
+        isRunning = true
         let run = UUID(); generation = run
         for (type, label) in Self.serviceTypes {
             let parameters: NWParameters = type.hasSuffix("._udp") ? .udp : .tcp
@@ -131,14 +139,19 @@ final class MDNSDiscovery {
                 let addresses = NetworkInterface.scannableInterfaces().map { "\($0.name):\($0.ipv4)/\($0.netmaskBits)" }.sorted().joined(separator: ",")
                 let fingerprint = "\(path.status):\(addresses)"
                 if let previous = self.networkFingerprint, previous != fingerprint {
+                    self.onNetworkChange?()
                     self.stop(); self.start()
-                } else { self.networkFingerprint = fingerprint }
+                } else {
+                    self.networkFingerprint = fingerprint
+                    self.onNetworkChange?()
+                }
             }
         }
         monitor.start(queue: resolveQueue)
     }
 
     func stop() {
+        isRunning = false
         generation = UUID()
         for browser in browsers { browser.cancel() }
         browsers.removeAll()

@@ -150,4 +150,32 @@ final class NetBIOSResolverTests: XCTestCase {
         truncated.append(0x00) // empty root name, no QTYPE/QCLASS bytes
         XCTAssertNil(NetBIOSResolver.parseResponse(truncated))
     }
+
+    func testParseRejectsZeroAnswersNonNBSTATTypeAndOverrunRDLENGTH() {
+        // ANCOUNT = 0 must be rejected even if trailing bytes look like a name record
+        var zeroAnswers = makeResponse(names: [("MYPC", 0x00, false)])
+        zeroAnswers[6] = 0x00
+        zeroAnswers[7] = 0x00
+        XCTAssertNil(NetBIOSResolver.parseResponse(zeroAnswers))
+
+        // Wrong TYPE (0x0020 NB instead of 0x0021 NBSTAT) must be rejected
+        var wrongType = makeResponse(names: [("MYPC", 0x00, false)])
+        // Header (12) + inline name (1 + 32 + 1 = 34) => TYPE at offset 46..47
+        wrongType[46] = 0x00
+        wrongType[47] = 0x20
+        XCTAssertNil(NetBIOSResolver.parseResponse(wrongType))
+
+        // RDLENGTH larger than packet payload must be rejected
+        var bogusRDLength = makeResponse(names: [("MYPC", 0x00, false)])
+        // RDLENGTH at offset 54..55
+        bogusRDLength[54] = 0x04
+        bogusRDLength[55] = 0x00
+        XCTAssertNil(NetBIOSResolver.parseResponse(bogusRDLength))
+
+        // RDLENGTH smaller than declared numNames * 18 + 1 must be rejected
+        var shortRDLength = makeResponse(names: [("MYPC", 0x00, false)])
+        shortRDLength[54] = 0x00
+        shortRDLength[55] = 0x05
+        XCTAssertNil(NetBIOSResolver.parseResponse(shortRDLength))
+    }
 }

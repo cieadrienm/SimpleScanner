@@ -95,6 +95,7 @@ struct InspectorView: View {
             }
             .frame(width: 46, height: 46)
             .help(classification.evidence)
+            .accessibilityLabel(classification.type == .unknown ? L("Type inconnu", "Unknown type") : classification.type.label)
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.scan.title(for: host) ?? host.ip)
                     .font(.system(size: 15, weight: .semibold))
@@ -102,6 +103,7 @@ struct InspectorView: View {
                     .lineLimit(2)
                 Text(host.ip)
                     .font(.system(size: 12, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.textDim.swiftUI)
                     .textSelection(.enabled)
                 HStack(spacing: 6) {
@@ -173,7 +175,7 @@ struct InspectorView: View {
             infoRow(L("Latence", "Latency"), host.rttMs.map(Format.latency), mono: true)
             infoRow("TTL", Format.ttlHint(host.ttl), mono: true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(classification.type == .unknown ? L("Type inconnu", "Unknown type") : (classification.isCertain ? L("Type : \(classification.type.label)", "Type: \(classification.type.label)") : L("Type probable : \(classification.type.label)", "Probable type: \(classification.type.label)")))
+                Text(classification.type == .unknown ? L("Type inconnu", "Unknown type") : (classification.isCertain ? L("Type\u{00A0}: \(classification.type.label)", "Type: \(classification.type.label)") : L("Type probable\u{00A0}: \(classification.type.label)", "Probable type: \(classification.type.label)")))
                     .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.textDim.swiftUI)
                 ForEach(classification.reasons.prefix(5), id: \.self) { reason in
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -193,6 +195,7 @@ struct InspectorView: View {
                 Text(key).font(.system(size: 11)).foregroundStyle(Theme.textDim.swiftUI).frame(width: 82, alignment: .leading)
                 Text(value)
                     .font(.system(size: 11.5, design: mono ? .monospaced : .default))
+                    .monospacedDigit()
                     .foregroundStyle(dim ? Theme.textFaint.swiftUI : Theme.text.swiftUI)
                     .textSelection(.enabled)
                     .lineLimit(3)
@@ -237,6 +240,7 @@ struct InspectorView: View {
                 .buttonStyle(.plain)
                 .disabled(model.scan.isScanning)
                 .help(L("Analyser les ports de cet appareil (⌘P)", "Scan ports on this device (⌘P)"))
+                .accessibilityLabel(L("Analyser les ports de cet appareil", "Scan ports on this device"))
             }
             if host.openPorts.isEmpty {
                 Text(model.scan.portScanInProgress ? L("Analyse en cours…", "Scanning…") : L("Aucun port connu. Lancer une analyse ou le profil Approfondi.", "No known open ports. Run a port scan or use the Deep profile."))
@@ -248,7 +252,7 @@ struct InspectorView: View {
                         ActionChip(
                             text: PortScanner.serviceName(for: port).map { "\(port) \($0)" } ?? "\(port)",
                             tint: Theme.tcp.swiftUI,
-                            help: action.map { L("Ouvrir \($0.connection.label)", "Open \($0.connection.label)") } ?? L("Port \(port) : aucune action connue", "Port \(port): no known action"),
+                            help: action.map { L("Ouvrir \($0.connection.label)", "Open \($0.connection.label)") } ?? L("Port \(port)\u{00A0}: aucune action connue", "Port \(port): no known action"),
                             action: action.map { a in { HostActions.open(a.connection, ip: host.ip, port: a.port) } }
                         )
                     }
@@ -258,32 +262,7 @@ struct InspectorView: View {
     }
 
     private func pingSection(_ host: Host) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(L("Ping en direct", "Live Ping")) {
-                if let last = model.monitor.lastRTT {
-                    Text(Format.latency(last)).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.alive.swiftUI).contentTransition(.numericText())
-                } else if !model.monitor.samples.isEmpty {
-                    Text(L("perdu", "lost")).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.danger.swiftUI)
-                }
-            }
-            Sparkline(samples: model.monitor.samples)
-                .frame(height: 44)
-                .padding(6)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.3)).overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.06))))
-            HStack(spacing: 12) {
-                stat(L("moy.", "avg"), model.monitor.avgRTT.map(Format.latency))
-                stat("min", model.monitor.minRTT.map(Format.latency))
-                stat("max", model.monitor.maxRTT.map(Format.latency))
-                stat(L("perte", "loss"), model.monitor.samples.isEmpty ? nil : Format.percent(Int((model.monitor.lossRate * 100).rounded())))
-            }
-        }
-    }
-
-    private func stat(_ key: String, _ value: String?) -> some View {
-        HStack(spacing: 3) {
-            Text(key).font(.system(size: 10)).foregroundStyle(Theme.textFaint.swiftUI)
-            Text(value ?? "—").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.textDim.swiftUI).contentTransition(.numericText())
-        }
+        LivePingSectionView(monitor: model.monitor)
     }
 
     private func actionsSection(_ host: Host) -> some View {
@@ -325,19 +304,7 @@ struct InspectorView: View {
     }
 
     private func actionButton(_ title: String, symbol: String, highlighted: Bool, disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 14)
-                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(disabled ? Theme.textFaint.swiftUI : (highlighted ? Theme.accent.swiftUI : Theme.text.swiftUI))
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 5).fill(highlighted ? Theme.accent.swiftUI.opacity(0.12) : Color.white.opacity(0.05)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
+        InspectorActionButton(title: title, symbol: symbol, highlighted: highlighted, disabled: disabled, action: action)
     }
 
     // MARK: - Other states
@@ -347,10 +314,15 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "square.stack.3d.up").font(.system(size: 20)).foregroundStyle(Theme.accent.swiftUI)
-                Text(L(Format.count(hosts.count, "appareil sélectionné", "appareils sélectionnés"), Format.count(hosts.count, "selected device", "selected devices"))).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text.swiftUI)
+                Text(L(Format.count(hosts.count, "appareil sélectionné", "appareils sélectionnés"), Format.count(hosts.count, "selected device", "selected devices")))
+                    .font(.system(size: 14, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.text.swiftUI)
             }
             Text(hosts.prefix(12).map(\.ip).joined(separator: ", ") + (hosts.count > 12 ? ", …" : ""))
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.textDim.swiftUI)
+                .font(.system(size: 11, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textDim.swiftUI)
             separator
             SectionHeader(L("Actions groupées", "Batch Actions"))
             VStack(spacing: 6) {
@@ -375,6 +347,80 @@ struct InspectorView: View {
             Spacer()
         }
         .padding(20)
+    }
+}
+
+/// Isolated 1 Hz leaf view so live ping ticks never re-diff the parent inspector scroll view (G46).
+private struct LivePingSectionView: View {
+    let monitor: PingMonitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(L("Ping en direct", "Live Ping")) {
+                if let last = monitor.lastRTT {
+                    Text(Format.latency(last))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.alive.swiftUI)
+                        .contentTransition(.numericText())
+                } else if !monitor.samples.isEmpty {
+                    Text(L("perdu", "lost"))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Theme.danger.swiftUI)
+                }
+            }
+            Sparkline(samples: monitor.samples)
+                .frame(height: 44)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.3)).overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.06))))
+            HStack(spacing: 12) {
+                stat(L("moy.", "avg"), monitor.avgRTT.map(Format.latency))
+                stat("min", monitor.minRTT.map(Format.latency))
+                stat("max", monitor.maxRTT.map(Format.latency))
+                stat(L("perte", "loss"), monitor.samples.isEmpty ? nil : Format.percent(Int((monitor.lossRate * 100).rounded())))
+            }
+        }
+    }
+
+    private func stat(_ key: String, _ value: String?) -> some View {
+        HStack(spacing: 3) {
+            Text(key).font(.system(size: 10)).foregroundStyle(Theme.textFaint.swiftUI)
+            Text(value ?? "—")
+                .font(.system(size: 10.5, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textDim.swiftUI)
+                .contentTransition(.numericText())
+        }
+    }
+}
+
+private struct InspectorActionButton: View {
+    let title: String
+    let symbol: String
+    let highlighted: Bool
+    let disabled: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 14)
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(disabled ? Theme.textFaint.swiftUI : (highlighted ? Theme.accent.swiftUI : Theme.text.swiftUI))
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(highlighted ? Theme.accent.swiftUI.opacity(hovering ? 0.2 : 0.12) : Color.white.opacity(disabled ? 0.02 : (hovering ? 0.09 : 0.05)))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 

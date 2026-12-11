@@ -193,6 +193,7 @@ struct DeviceList: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(column.sortKey == nil)
+                .accessibilityLabel(column.title.isEmpty ? L("État", "Status") : L("Trier par \(column.title)", "Sort by \(column.title)"))
             }
         }
         .padding(.leading, 10)
@@ -238,6 +239,8 @@ struct DeviceRow: View {
     var openService: ((String) -> Void)? = nil
     var openPort: ((Int) -> Void)? = nil
 
+    @State private var hovering = false
+
     private var classification: DeviceClassification { DeviceClassifier.assessment(host) }
 
     var body: some View {
@@ -251,12 +254,13 @@ struct DeviceRow: View {
         .frame(height: 30)
         .background(
             ZStack(alignment: .leading) {
-                (selected ? Theme.laneSelected.swiftUI : (alternate ? Theme.laneAlt.swiftUI : Theme.lane.swiftUI))
+                (selected ? Theme.laneSelected.swiftUI : (hovering ? Color.white.opacity(0.03) : (alternate ? Theme.laneAlt.swiftUI : Theme.lane.swiftUI)))
                 if selected { Rectangle().fill(Theme.accent.swiftUI).frame(width: 2) }
             }
         )
         .opacity(host.status == .dead ? 0.55 : 1)
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.2), value: selected)
         .animation(.easeOut(duration: 0.25), value: host.status)
     }
@@ -270,6 +274,7 @@ struct DeviceRow: View {
             cell(width: DeviceList.Column.ip.width) {
                 Text(highlighted(host.ip))
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.text.swiftUI)
             }
         case .name:
@@ -280,6 +285,7 @@ struct DeviceRow: View {
                             .font(.system(size: 11.5, weight: hasLabel ? .semibold : .regular))
                             .foregroundStyle(hasLabel ? Theme.accent.swiftUI : Theme.text.swiftUI)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                             .layoutPriority(1)
                     } else {
                         Text("—").font(.system(size: 11.5)).foregroundStyle(Theme.textFaint.swiftUI)
@@ -287,14 +293,20 @@ struct DeviceRow: View {
                     if let role = host.role {
                         Chip(text: role.label, tint: role == .thisMac ? Theme.accent.swiftUI : Theme.arp.swiftUI, filled: role == .thisMac).fixedSize()
                     }
-                    if let model = host.model {
-                        Text(model).font(.system(size: 10)).foregroundStyle(Theme.textFaint.swiftUI).lineLimit(1)
+                    // Hide inline hardware model when the flex column is narrow so it never clips to a 1-char stub.
+                    if servicesWidth >= 235, let model = host.model {
+                        Text(model)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textFaint.swiftUI)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                     if let change {
                         Image(systemName: change.sfSymbol)
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(changeTint(change))
                             .help(change.label)
+                            .accessibilityLabel(change.label)
                     }
                 }
             }
@@ -309,6 +321,7 @@ struct DeviceRow: View {
             cell(width: DeviceList.Column.mac.width) {
                 Text(highlighted(host.mac ?? "—"))
                     .font(.system(size: 10.5, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(host.mac == nil ? Theme.textFaint.swiftUI : Theme.textDim.swiftUI)
             }
         case .services:
@@ -325,7 +338,11 @@ struct DeviceRow: View {
                         ActionChip(text: PortScanner.serviceName(for: port) ?? "\(port)", tint: Theme.tcp.swiftUI, help: action.map { L("Port \(port)\u{00A0}: ouvrir \($0.connection.label)", "Port \(port): open \($0.connection.label)") } ?? L("Port \(port)", "Port \(port)"), action: action == nil ? nil : { openPort?(port) }).fixedSize()
                     }
                     if hidden > 0 {
-                        Text("+\(hidden)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.textFaint.swiftUI).fixedSize()
+                        Text("+\(hidden)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textFaint.swiftUI)
+                            .fixedSize()
                     }
                     if host.services.isEmpty && host.openPorts.isEmpty, let serviceTitle = host.serviceTitle {
                         Text(serviceTitle).font(.system(size: 10.5)).foregroundStyle(Theme.textFaint.swiftUI).lineLimit(1)
@@ -336,6 +353,7 @@ struct DeviceRow: View {
             cell(width: DeviceList.Column.latency.width, alignment: .trailing) {
                 Text(Format.latency(host.rttMs))
                     .font(.system(size: 11, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(latencyTint)
                     .contentTransition(.numericText())
             }
@@ -388,13 +406,16 @@ struct DeviceRow: View {
             }
             .frame(width: 14)
             .help(statusHelp)
+            .accessibilityLabel(statusHelp)
             let classification = classification
+            let classHelp = classification.type == .unknown ? classification.evidence : (classification.isCertain ? classification.type.label : L("Probablement\u{00A0}: \(classification.type.label)", "Probably: \(classification.type.label)"))
             Image(systemName: classification.symbol)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(classification.type == .unknown ? Theme.textFaint.swiftUI : Theme.textDim.swiftUI)
                 .opacity(classification.type != .unknown && !classification.isCertain ? 0.7 : 1)
                 .frame(width: 18)
-                .help(classification.type == .unknown ? classification.evidence : (classification.isCertain ? classification.type.label : L("Probablement : \(classification.type.label)", "Probably: \(classification.type.label)")))
+                .help(classHelp)
+                .accessibilityLabel(classHelp)
                 .contentTransition(.symbolEffect(.replace))
         }
     }

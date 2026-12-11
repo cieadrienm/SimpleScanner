@@ -101,6 +101,7 @@ struct CommitField: View {
 struct IconButton: View {
     let symbol: String
     var helpText: String = ""
+    var accessibilityTitle: String? = nil
     var active: Bool = false
     var tint: Color = Theme.accent.swiftUI
     var disabled: Bool = false
@@ -123,6 +124,7 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .help(helpText)
+        .accessibilityLabel(accessibilityTitle ?? helpText)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
@@ -183,6 +185,7 @@ struct Chip: View {
     var body: some View {
         Text(text)
             .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .monospacedDigit()
             .foregroundStyle(filled ? Theme.background.swiftUI : tint)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
@@ -210,13 +213,16 @@ struct ActionChip: View {
             }
             .buttonStyle(.plain)
             .help(help)
+            .accessibilityLabel(help.isEmpty ? text : help)
             .onHover { inside in
                 hovering = inside
                 if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
             }
             .animation(.easeOut(duration: 0.12), value: hovering)
         } else {
-            Chip(text: text, tint: tint).help(help)
+            Chip(text: text, tint: tint)
+                .help(help)
+                .accessibilityLabel(help.isEmpty ? text : help)
         }
     }
 }
@@ -296,7 +302,7 @@ struct Sparkline: View {
     var capacity: Int = 60
 
     var body: some View {
-        Canvas { ctx, size in
+        Canvas(rendersAsynchronously: true) { ctx, size in
             let values = samples.compactMap { $0 }
             let top = max(values.max() ?? 1, 1)
             let stepX = size.width / CGFloat(max(capacity - 1, 1))
@@ -316,6 +322,7 @@ struct Sparkline: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: x - 1.5, y: size.height - 3, width: 3, height: 3)), with: .color(Theme.danger.swiftUI))
             }
         }
+        .accessibilityHidden(true)
     }
 }
 

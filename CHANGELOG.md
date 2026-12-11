@@ -3,6 +3,13 @@ Changelog
 
 The version is `VERSION` in `Scripts/bundle.sh` (and `AppVersion.defaultVersion`); each release is tagged `vX.Y.Z` in git.
 
+Unreleased (1.0.2) — 2026-12-11
+-------------------------------
+
+- **Fiabilité réseau & parseurs** : annulation coopérative immédiate (`withTaskCancellationHandler`) et nettoyage socket/thread (`close()`/`deinit`) dans `ICMPPinger.ping(_:timeout:)`, avec validation stricte de l'en-tête IPv4 (`IHL >= 5`) via `ICMPPinger.parseEchoReply` ; lecture HTTP bornée par flux (`URLSession.bytes`, plafond 64 Ko, arrêt dès `</title>`), repli ISO-8859-1 et assainissement des caractères de contrôle / retours à la ligne dans `BannerProbe` (HTTP & SSH) ; contrôle strict `ANCOUNT >= 1`, `TYPE == NBSTAT (0x0021)`, bornes `RDLENGTH` et garde de labels dans `NetBIOSResolver.parseResponse` ; délai maximal (`timeout: 2.0 s`) et parsing testable sur `NetworkInterface.defaultGateway()`.
+- **Longévité 24h, tri & recherche** : nettoyage `deinit` sur `ScanController`, `MDNSDiscovery`, `PingMonitor` et `AppModel` ; mise en cache des interfaces réseau (`AppModel.availableInterfaces`, mise à jour sur événement `NWPathMonitor`) et coalescing 50 ms des synchronisations Bonjour ; tri par colonne `Nom` respectant les étiquettes utilisateur (`title(for:)`) et recherche bilingue des services Bonjour traduits (`MDNSDiscovery.displayService`) ; mise en cache des `DateFormatter` et correction du libellé de date dans `AppVersion.buildDateLabel`.
+- **Ergonomie & finition studio (`G46`, `G53`, `G54`, `G58`)** : isolation du ping en direct (`LivePingSectionView`) et du compte à rebours rescan (`StatusBarRescanCountdownLeaf`), `Canvas(rendersAsynchronously: true)` sur `Sparkline`, masquage propre du sous-titre modèle en largeur compacte (`1024×680`) pour supprimer toute troncature d'un caractère dans `DeviceList`, généralisation de `.monospacedDigit()` et des libellés d'accessibilité/info-bulles bilingues, et fermeture par `⎋` sur toutes les feuilles modales.
+
 1.0.0 — 2026-12-11
 ------------------
 

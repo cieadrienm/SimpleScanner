@@ -102,6 +102,8 @@ public enum NetBIOSResolver {
         // question isn't echoed back) even though our own query sets QDCOUNT = 1 —
         // only skip a question section if the response actually says it has one.
         let qdCount = Int(bytes[4]) << 8 | Int(bytes[5])
+        let anCount = Int(bytes[6]) << 8 | Int(bytes[7])
+        guard anCount >= 1 else { return nil }
         for _ in 0..<qdCount {
             guard skipName(in: bytes, from: &i) else { return nil }
             guard i + 4 <= bytes.count else { return nil }
@@ -112,17 +114,23 @@ public enum NetBIOSResolver {
         guard skipName(in: bytes, from: &i) else { return nil }
         // TYPE(2) + CLASS(2) + TTL(4) + RDLENGTH(2)
         guard i + 10 <= bytes.count else { return nil }
+        let answerType = UInt16(bytes[i]) << 8 | UInt16(bytes[i + 1])
+        guard answerType == 0x0021 else { return nil } // NBSTAT
+        let rdLength = Int(bytes[i + 8]) << 8 | Int(bytes[i + 9])
         i += 10
 
+        let rdataEnd = i + rdLength
+        guard rdLength >= 1, rdataEnd <= bytes.count else { return nil }
+
         // NBSTAT RDATA: 1 byte name count, then per-name records (18 bytes each).
-        guard i < bytes.count else { return nil }
         let numNames = Int(bytes[i]); i += 1
+        guard i + numNames * 18 <= rdataEnd else { return nil }
 
         var computerName: String?
         var workgroup: String?
 
         for _ in 0..<numNames {
-            guard i + 18 <= bytes.count else { return nil }
+            guard i + 18 <= rdataEnd else { return nil }
             let nameSlice = Array(bytes[i..<(i + 15)])
             let typeByte = bytes[i + 15]
             let flagsHi  = bytes[i + 16]
@@ -157,7 +165,9 @@ public enum NetBIOSResolver {
     /// labels (until a 0x00 root) and 2-byte compression pointers (0xC0 prefix).
     /// Returns false if the name is malformed / runs off the end.
     private static func skipName(in bytes: [UInt8], from i: inout Int) -> Bool {
-        while i < bytes.count {
+        var labels = 0
+        while i < bytes.count, labels < 128 {
+            labels += 1
             let len = bytes[i]
             if len == 0 { i += 1; return true }
             if (len & 0xC0) == 0xC0 {
@@ -165,6 +175,8 @@ public enum NetBIOSResolver {
                 i += 2
                 return true
             }
+            // Reject reserved top label bits (0x40 / 0x80) per RFC 1035/1002.
+            guard (len & 0xC0) == 0 else { return false }
             let next = i + 1 + Int(len)
             guard next <= bytes.count else { return false }
             i = next

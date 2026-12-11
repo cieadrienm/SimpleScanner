@@ -170,6 +170,37 @@ final class ScanLifecycleTests: XCTestCase {
             XCTAssertEqual(model.scan.label(for: studio), "Booth Mac Studio #stage")
         }
     }
+
+    func testSortByNameUsesUserLabelSearchMatchesLocalizedServiceAndBuildDateLabel() {
+        let prev = Localization.current
+        defer { Localization.set(prev, persist: false) }
+        Localization.set(.en, persist: false)
+
+        let model = AppModel(startServices: false)
+        let hostA = Host(ip: "10.0.0.10", hostname: "zzz.local", mac: "AA:BB:CC:00:00:01", services: ["Partage d'écran"], status: .alive)
+        let hostB = Host(ip: "10.0.0.20", hostname: "bbb.local", mac: "AA:BB:CC:00:00:02", status: .alive)
+        let snapshot = ScanSnapshot(
+            version: 1,
+            createdAt: Date(),
+            rangeInput: "10.0.0.0/24",
+            hosts: [hostA, hostB].map(ScanSnapshot.HostRecord.init),
+            labels: ["AA:BB:CC:00:00:01": "AAA Booth"]
+        )
+        model.scan.applySnapshot(snapshot)
+
+        // Sorting by Name must sort by the displayed title (user label "AAA Booth" before "bbb.local")
+        model.sortKey = .name
+        model.sortAscending = true
+        XCTAssertEqual(model.visibleHosts.map(\.ip), ["10.0.0.10", "10.0.0.20"])
+
+        // Searching in English for localized service "screen sharing" must match internal "Partage d'écran"
+        model.scan.searchQuery = "screen sharing"
+        XCTAssertEqual(model.visibleHosts.map(\.ip), ["10.0.0.10"])
+
+        // AppVersion.buildDateLabel with nil build must not emit a dangling "Build · "
+        let ver = AppVersion(version: "1.0.1", build: nil, buildDate: "2026-12-11 14:44")
+        XCTAssertEqual(ver.buildDateLabel, "2026-12-11 14:44")
+    }
 }
 
 private actor BannerGate {

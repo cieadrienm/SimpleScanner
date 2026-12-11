@@ -19,10 +19,7 @@ struct StatusBar: View {
             }
 
             if let next = model.scan.nextRescanAt {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(L("rescan dans \(Format.elapsed(max(0, next.timeIntervalSince(context.date))))", "rescan in \(Format.elapsed(max(0, next.timeIntervalSince(context.date))))"))
-                        .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.textFaint.swiftUI)
-                }
+                StatusBarRescanCountdownLeaf(nextRescanAt: next)
             }
 
             Spacer()
@@ -35,28 +32,35 @@ struct StatusBar: View {
                         Text("−\(diff.missingCount)").foregroundStyle(Theme.danger.swiftUI)
                     }
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.06)))
                 }
                 .buttonStyle(.plain)
                 .help(L("Comparaison avec le scan du \(AppModel.dateFormatter.string(from: diff.baselineCreatedAt))", "Comparison with scan from \(AppModel.dateFormatter.string(from: diff.baselineCreatedAt))"))
+                .accessibilityLabel(L("Comparaison\u{00A0}: \(diff.newCount) nouveaux, \(diff.modifiedCount) modifiés, \(diff.missingCount) disparus", "Comparison: \(diff.newCount) new, \(diff.modifiedCount) modified, \(diff.missingCount) missing"))
                 .popover(isPresented: $model.showDiff, arrowEdge: .top) { diffPopover(diff) }
                 Divider().frame(height: 12)
             }
 
             if !model.scan.warnings.isEmpty {
+                let warnLabel = Format.count(model.scan.warnings.count, L("avertissement", "warning"))
                 Button { model.showWarnings = true } label: {
-                    Label(Format.count(model.scan.warnings.count, L("avertissement", "warning")), systemImage: "exclamationmark.triangle.fill")
+                    Label(warnLabel, systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 10.5, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.accent.swiftUI)
                 }
                 .buttonStyle(.plain)
+                .help(L("Afficher les avertissements du scan", "Show scan warnings"))
+                .accessibilityLabel(warnLabel)
                 .popover(isPresented: $model.showWarnings, arrowEdge: .top) { warningsPopover }
                 Divider().frame(height: 12)
             }
 
             Text(summary)
                 .font(.system(size: 10.5, design: .monospaced))
+                .monospacedDigit()
                 .foregroundStyle(Theme.textFaint.swiftUI)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
@@ -67,17 +71,27 @@ struct StatusBar: View {
 
             HStack(spacing: 12) {
                 Button { model.showHelp = true } label: { Text(L("? aide", "? help")).lineLimit(1) }
-                    .buttonStyle(.plain).help(L("Guide d'utilisation (⌘?)", "User Guide (⌘?)"))
+                    .buttonStyle(.plain)
+                    .help(L("Guide d'utilisation (⌘?)", "User Guide (⌘?)"))
+                    .accessibilityLabel(L("Guide d'utilisation", "User Guide"))
                 Button { model.showShortcuts = true } label: { Text(L("⌘/ raccourcis", "⌘/ shortcuts")).lineLimit(1) }
-                    .buttonStyle(.plain).help(L("Raccourcis clavier (⌘/)", "Keyboard Shortcuts (⌘/)"))
+                    .buttonStyle(.plain)
+                    .help(L("Raccourcis clavier (⌘/)", "Keyboard Shortcuts (⌘/)"))
+                    .accessibilityLabel(L("Raccourcis clavier", "Keyboard Shortcuts"))
                 Button { model.showAbout = true } label: {
-                    Text(AppVersion.current.shortLabel).foregroundStyle(Theme.textDim.swiftUI).lineLimit(1)
+                    Text(AppVersion.current.shortLabel)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textDim.swiftUI)
+                        .lineLimit(1)
                 }
-                .buttonStyle(.plain).help(L("À propos de SimpleScanner \(AppVersion.current.description)", "About SimpleScanner \(AppVersion.current.description)"))
+                .buttonStyle(.plain)
+                .help(L("À propos de SimpleScanner \(AppVersion.current.description)", "About SimpleScanner \(AppVersion.current.description)"))
+                .accessibilityLabel(L("À propos de SimpleScanner", "About SimpleScanner"))
                 if case .updateAvailable(let rel) = model.updater.state {
                     Button { model.showUpdater = true } label: {
                         Text(L("↑ MAJ v\(rel.version)", "↑ Update v\(rel.version)"))
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
                             .lineLimit(1)
                             .foregroundStyle(Theme.background.swiftUI)
                             .padding(.horizontal, 6)
@@ -86,9 +100,11 @@ struct StatusBar: View {
                     }
                     .buttonStyle(.plain)
                     .help(L("Une mise à jour (v\(rel.version)) est disponible", "An update (v\(rel.version)) is available"))
+                    .accessibilityLabel(L("Mise à jour disponible v\(rel.version)", "Update available v\(rel.version)"))
                 }
             }
             .font(.system(size: 10.5, design: .monospaced))
+            .monospacedDigit()
             .foregroundStyle(Theme.textFaint.swiftUI)
             .fixedSize(horizontal: true, vertical: false)
         }
@@ -147,7 +163,7 @@ struct StatusBar: View {
                 Text(L("Disparus depuis la référence", "Missing since baseline")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.textDim.swiftUI)
                 ForEach(diff.missingRecords.sorted { IPv4.uint32(from: $0.ip) ?? 0 < IPv4.uint32(from: $1.ip) ?? 0 }.prefix(12), id: \.self) { record in
                     HStack(spacing: 8) {
-                        Text(record.ip).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.text.swiftUI)
+                        Text(record.ip).font(.system(size: 11, design: .monospaced)).monospacedDigit().foregroundStyle(Theme.text.swiftUI)
                         Text(record.hostname ?? record.vendor ?? record.mac ?? "").font(.system(size: 10.5)).foregroundStyle(Theme.textDim.swiftUI).lineLimit(1)
                     }
                 }
@@ -161,8 +177,23 @@ struct StatusBar: View {
 
     private func diffStat(_ n: Int, _ label: String, _ tint: Color) -> some View {
         VStack(spacing: 2) {
-            Text("\(n)").font(.system(size: 16, weight: .semibold, design: .monospaced)).foregroundStyle(tint)
+            Text("\(n)").font(.system(size: 16, weight: .semibold, design: .monospaced)).monospacedDigit().foregroundStyle(tint)
             Text(label).font(.system(size: 10)).foregroundStyle(Theme.textFaint.swiftUI)
+        }
+    }
+}
+
+/// Isolated 1 Hz countdown leaf view so periodic rescan ticks do not re-diff StatusBar (G46).
+private struct StatusBarRescanCountdownLeaf: View {
+    let nextRescanAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = Format.elapsed(max(0, nextRescanAt.timeIntervalSince(context.date)))
+            Text(L("rescan dans \(remaining)", "rescan in \(remaining)"))
+                .font(.system(size: 10.5, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textFaint.swiftUI)
         }
     }
 }
